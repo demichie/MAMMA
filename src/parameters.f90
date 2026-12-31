@@ -37,37 +37,39 @@ MODULE parameters
   !> - method_of_moments_flag = .TRUE.   => MoM on
   !> - method_of_moments_flag = .FALSE.  => MoM off
   LOGICAL :: method_of_moments_flag
- 
+
   INTEGER :: n_mom         !< Number of moments for each crystal phase
   INTEGER :: n_nodes       !> Number of nodes for the quadrature
 
-  INTEGER :: idx_p1        !< Index of p1 in the qp array
-  INTEGER :: idx_p2        !< Index of p2 in the qp array
-  INTEGER :: idx_u1        !< Index of u1 in the qp array
-  INTEGER :: idx_u2        !< Index of u2 in the qp array
-  INTEGER :: idx_T         !< Index of T in the qp array
-  INTEGER :: idx_xd_first        !< First index of xd in the qp array
-  INTEGER :: idx_xd_last         !< Last index of xd in the qp array
-  INTEGER :: idx_alfa_first        !< First index of alfa in the qp array
-  INTEGER :: idx_alfa_last         !< Last index of alfa in the qp array
-  INTEGER :: idx_cry_first    	 	!> First index of beta in the qp array
-  INTEGER :: idx_cry_last     		!> Last index of beta in the qp array
-  INTEGER :: idx_components_first        !< First index of components in the qp array
-  INTEGER :: idx_components_last         !< Last index of components in the qp array
+  INTEGER :: idx_p1		!< Index of p1 in the qp array
+  INTEGER :: idx_p2		!< Index of p2 in the qp array
+  INTEGER :: idx_u1		!< Index of u1 in the qp array
+  INTEGER :: idx_u2		!< Index of u2 in the qp array
+  INTEGER :: idx_T		!< Index of T in the qp array
+  INTEGER :: idx_xd_first		!< First index of xd in the qp array
+  INTEGER :: idx_xd_last		!< Last index of xd in the qp array
+  INTEGER :: idx_alfa_first	!< First index of alfa in the qp array
+  INTEGER :: idx_alfa_last	!< Last index of alfa in the qp array
+  INTEGER :: idx_cry_first	!> First index of beta in the qp array
+  INTEGER :: idx_cry_last		!> Last index of beta in the qp array
+  INTEGER :: idx_lithics		!> Index of alfa_l_1 in the qp array
+  INTEGER :: idx_components_first	!< First index of components in the qp array
+  INTEGER :: idx_components_last	!< Last index of components in the qp array
   
-  INTEGER :: idx_mix_mass_eqn      !> Index of the mixture mass equation
-  INTEGER :: idx_vol1_eqn          !> Index of the first phase volume equation
-  INTEGER :: idx_mix_mom_eqn       !> Index of the mixture momentum equation
-  INTEGER :: idx_rel_vel_eqn       !> Index of the relative velocity equation
-  INTEGER :: idx_mix_engy_eqn      !> Index of the mixture energy equation
-  INTEGER :: idx_dis_gas_eqn_first !> Index of the first dis. gas equation
-  INTEGER :: idx_dis_gas_eqn_last  !> Index of the last dis. gas equation
-  INTEGER :: idx_ex_gas_eqn_first  !> Index of the first ex. gas equation
-  INTEGER :: idx_ex_gas_eqn_last   !> Index of the last ex. gas equation
-  INTEGER :: idx_cry_eqn_first     !> Index of the first cry. equation
-  INTEGER :: idx_cry_eqn_last     !> Index of the last cry. equation
-  INTEGER :: idx_components_eqn_first        !< Index of the first component equation
-  INTEGER :: idx_components_eqn_last         !< Index of the last component equation
+  INTEGER :: idx_mix_mass_eqn		!> Index of the mixture mass equation
+  INTEGER :: idx_vol1_eqn			!> Index of the first phase volume equation
+  INTEGER :: idx_mix_mom_eqn		!> Index of the mixture momentum equation
+  INTEGER :: idx_rel_vel_eqn		!> Index of the relative velocity equation
+  INTEGER :: idx_mix_engy_eqn		!> Index of the mixture energy equation
+  INTEGER :: idx_dis_gas_eqn_first		!> Index of the first dis. gas equation
+  INTEGER :: idx_dis_gas_eqn_last		!> Index of the last dis. gas equation
+  INTEGER :: idx_ex_gas_eqn_first		!> Index of the first ex. gas equation
+  INTEGER :: idx_ex_gas_eqn_last		!> Index of the last ex. gas equation
+  INTEGER :: idx_cry_eqn_first		!> Index of the first cry. equation
+  INTEGER :: idx_cry_eqn_last		!> Index of the last cry. equation
+  INTEGER :: idx_lithics_eqn		!> Index of the lithics equation
+  INTEGER :: idx_components_eqn_first		!< Index of the first component equation
+  INTEGER :: idx_components_eqn_last		!< Index of the last component equation
   
   INTEGER :: n_nh
 
@@ -80,20 +82,20 @@ MODULE parameters
   !> - 'superbee' => superbee limiter (Roe, 1985);
   !> - 'van_leer' => monotonized central-difference limiter (van Leer, 1977)
   !> .
-  CHARACTER(LEN=20) :: limiter
+  CHARACTER( LEN = 20 ) :: limiter
 
   !> Finite volume method:\n
   !> - 'LxF'       => lax-friedrichs scheme;
   !> - 'GFORCE '   => gforce scheme;
   !> - 'KT'        => Kurganov and Tadmor semidiscrete scheme;
   !> .
-  CHARACTER(LEN=20) :: solver_scheme     
+  CHARACTER( LEN = 20 ) :: solver_scheme     
 
-  REAL*8 :: theta             !< Van Leer limiter parameter
-  REAL*8 :: t_start           !< initial time for the run
-  REAL*8 :: t_end             !< end time for the run
-  REAL*8 :: t_output          !< time of the next output
-  REAL*8 :: dt_output         !< time interval for the output of the solution
+  REAL*8 :: theta	!< Van Leer limiter parameter
+  REAL*8 :: t_start	!< initial time for the run
+  REAL*8 :: t_end	!< end time for the run
+  REAL*8 :: t_output	!< time of the next output
+  REAL*8 :: dt_output	!< time interval for the output of the solution
 
   !> Parameter for numerical scheme:\n
   !> - alfa_impl = 1.0   => Euler Implicit
@@ -121,8 +123,7 @@ MODULE parameters
   !> - F   => the code solve for crystals volume fraction only
   !> .
   LOGICAL :: moments_flag
-
- 
+  
   !> Residual for the convergence of the shooting method. The solution is 
   !> accepted if one of these conditions is satisfied:
   !> - ( P_exit - P_out ) / P_out < eps_conv

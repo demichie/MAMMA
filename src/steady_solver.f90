@@ -17,16 +17,16 @@ MODULE steady_solver
   USE parameters, ONLY : verbose_level
   USE parameters, ONLY : method_of_moments_flag
 
-  USE parameters, ONLY : idx_p1 , idx_p2 , idx_u1 , idx_u2 , idx_T ,            &
-       idx_xd_first , idx_xd_last , idx_alfa_first , idx_alfa_last ,            &
-       idx_cry_eqn_first, idx_cry_eqn_last, idx_components_first,               &
-       idx_components_last
+  USE parameters, ONLY : idx_p1 , idx_p2 , idx_u1 , idx_u2 , idx_T ,		&
+       idx_xd_first , idx_xd_last , idx_alfa_first , idx_alfa_last ,		&
+       idx_cry_eqn_first , idx_cry_eqn_last , idx_lithics_eqn ,			&
+       idx_components_first , idx_components_last
   
-  USE parameters, ONLY : idx_mix_mass_eqn , idx_vol1_eqn , idx_mix_mom_eqn ,    &
-       idx_rel_vel_eqn , idx_mix_engy_eqn , idx_dis_gas_eqn_first ,             &
-       idx_dis_gas_eqn_last , idx_ex_gas_eqn_first , idx_ex_gas_eqn_last ,      &
-       idx_cry_eqn_first , idx_cry_eqn_last, idx_components_eqn_first,          &
-       idx_components_eqn_last
+  USE parameters, ONLY : idx_mix_mass_eqn , idx_vol1_eqn , idx_mix_mom_eqn ,		&
+       idx_rel_vel_eqn , idx_mix_engy_eqn , idx_dis_gas_eqn_first ,		&
+       idx_dis_gas_eqn_last , idx_ex_gas_eqn_first , idx_ex_gas_eqn_last ,		&
+       idx_cry_eqn_first , idx_cry_eqn_last,  idx_lithics ,			&
+       idx_components_eqn_first , idx_components_eqn_last
   
   USE equations, ONLY : lateral_degassing_flag
   USE equations, ONLY : lateral_degassing
@@ -43,11 +43,8 @@ MODULE steady_solver
   REAL*8 :: zeta
   REAL*8, ALLOCATABLE :: fluxes_old(:)
   REAL*8, ALLOCATABLE :: nh_terms_old(:)
-
   REAL*8 :: zeta_old , dz_max
-
   LOGICAL :: increase_flow_rate
-
   INTEGER :: nl_iter
 
 CONTAINS
@@ -75,9 +72,9 @@ CONTAINS
     ! external variables
     USE constitutive, ONLY : rho_m, rho_c, rho_mix, u_mix, u_1, u_2
     USE constitutive, ONLY : p_1 , p_2 , T , s_1, s_2, e_1, e_2
-    USE constitutive, ONLY : rho_2 , rho_g, rho_1, rho_c, rho_m
-    USE constitutive, ONLY : mu_1, mu_2, s_c, mu_c, s_g, mu_g
-    USE constitutive, ONLY : e_c, e_g, e_m, mu_m, s_m
+    USE constitutive, ONLY : rho_2 , rho_g, rho_1, rho_l
+    USE constitutive, ONLY : mu_1, mu_2, s_c, mu_c, s_g, mu_g, e_l
+    USE constitutive, ONLY : e_c, e_g, e_m, mu_m, s_m, s_l, mu_l
     USE init, ONLY : u1_in
     USE parameters, ONLY : shooting
     USE parameters, ONLY : eps_conv
@@ -86,32 +83,25 @@ CONTAINS
     IMPLICIT NONE
 
     REAL*8, ALLOCATABLE :: qp(:)
-
     REAL*8 :: V_0 , V_1, V_2
     REAL*8 :: u_inlet
-
     LOGICAL :: check_flow_rate
-
     INTEGER :: iter
-
     REAL*8 :: extrap_z , extrap_z_p , extrap_z_mach
     INTEGER :: extrap_flag
     REAL*8 :: r_p_1 , r_p_2 , r_p
     REAL*8 :: mach
-
     REAL*8 :: extrap_z_0 , extrap_z_2
-
     REAL*8 :: V_temp , V_coeff
     LOGICAL :: check_interval
-
     LOGICAL :: flag_output , increase_temp
 
     REAL*8 :: initial_mass_flow_rate, final_mass_flow_rate
 
-    ALLOCATE( qp(n_vars) ) 
-    ALLOCATE( fluxes_old(n_eqns) )
-    ALLOCATE( nh_terms_old(n_eqns) )
-
+    ALLOCATE( qp( n_vars ) ) 
+    ALLOCATE( fluxes_old( n_eqns ) )
+    ALLOCATE( nh_terms_old( n_eqns ) )
+    
     IF ( shooting ) THEN
 
        IF ( explosive_flag ) THEN
@@ -139,13 +129,10 @@ CONTAINS
     u_inlet = V_temp
 
     CALL init_steady( u_inlet , qp )
-
     CALL phys_var_qp(qp)
-
     CALL eos
-
     CALL eval_densities
-
+    
     IF ( verbose_level .GE. 1 ) THEN
        p_1 = DCMPLX( qp(idx_p1) , 0.D0 ) 
        p_2 = DCMPLX( qp(idx_p2) , 0.D0 )
@@ -181,6 +168,12 @@ CONTAINS
        WRITE(*,*) 'gibbs_m =', REAL(mu_m)
        WRITE(*,*) ''
 
+       WRITE(*,*) 'rho_l =', REAL(rho_l)
+       WRITE(*,*) 's_l =', REAL(s_l)
+       WRITE(*,*) 'e_l =', REAL(e_l)
+       WRITE(*,*) 'enth_l =', REAL(e_l + p_1 / rho_l)
+       WRITE(*,*) 'gibbs_l =', REAL(mu_l)
+       WRITE(*,*) ''
 
        WRITE(*,*) 'rho_1 =', REAL(rho_1)
        WRITE(*,*) 's_1 =', REAL(s_1)
@@ -590,12 +583,12 @@ CONTAINS
 
     CALL init_steady( u_inlet , qp )
 
-    CALL phys_var_qp(qp)
+    CALL phys_var_qp( qp )
 
     WRITE(*,*) 'Number of iterations',iter
     WRITE(*,*) 'Saving solution for V at the inlet',V_1
 
-    CALL integrate_equations(qp , flag_output , extrap_z , extrap_z_p ,         &
+    CALL integrate_equations( qp , flag_output , extrap_z , extrap_z_p ,         &
          extrap_z_mach , extrap_flag , r_p_1 , r_p_2 , mach )
 
   END SUBROUTINE steady_shooting
@@ -625,11 +618,15 @@ CONTAINS
        extrap_z_mach , extrap_flag , r_p_1 , r_p_2 , mach )
 
     ! external procedures
+
+    USE parameters, ONLY : idx_cry_first , idx_cry_last, idx_u1
+       
     USE constitutive, ONLY : eos
     USE constitutive, ONLY : sound_speeds
 
     USE constitutive, ONLY : eval_densities
     USE constitutive, ONLY : f_alfa3, f_alfa
+    USE constitutive, ONLY : mixture_viscosity
 
     USE equations, ONLY : eval_nonhyperbolic_terms_qp
     USE equations, ONLY : eval_fluxes_qp
@@ -638,9 +635,11 @@ CONTAINS
     USE geometry, ONLY : update_radius
 
     ! external variables
-    USE constitutive, ONLY : frag_thr, frag_eff
+    USE constitutive, ONLY : fragmentation_model , frag_thr , frag_eff ,     &
+       g_inf , frag_sr_thr
     USE constitutive, ONLY : rho_mix, u_mix
-
+    USE constitutive, ONLY : visc_mix, visc_melt
+ 
     USE inpout, ONLY : output_steady
 
     ! external variables
@@ -696,7 +695,6 @@ CONTAINS
     REAL*8 :: fluxes_temp(n_vars) , nh_terms_temp(n_vars)
 
     REAL*8 :: dqp_dz(n_vars)
-    !    REAL*8 :: dqp_dz_half(n_vars)
 
     LOGICAL :: check_convergence
 
@@ -709,6 +707,12 @@ CONTAINS
     REAL*8 :: alfa_2_half2, alfa_2_full, alfa_2_qp
 
     REAL*8 :: strain_rate_qp
+
+    REAL*8 ::  beta_c_tot_half2, beta_c_tot_full, beta_c_tot_qp
+
+    REAL*8 ::  mixture_viscosity_half2, mixture_viscosity_full, mixture_viscosity_qp
+    
+    REAL*8 ::  melt_viscosity_half2, melt_viscosity_full, melt_viscosity_qp
 
     REAL*8 :: u_1_old
 
@@ -753,7 +757,7 @@ CONTAINS
 
     frag_eff = 0.D0
 
-    u_1_old = qp(idx_u1) 
+    u_1_old = qp( idx_u1 ) 
     strain_rate_qp = 0.0
 
     zeta_integration:DO
@@ -772,7 +776,7 @@ CONTAINS
 
        qp_old = qp
 
-       u_1_old = qp_old(idx_u1) 
+       u_1_old = qp_old( idx_u1 ) 
 
        zeta_lith = zeta
 
@@ -811,7 +815,9 @@ CONTAINS
        find_step_loop:DO 
 
           zeta = zeta_old + dz
+          
           zeta_lith = zeta 
+          
           CALL update_radius(zeta)
 
           ! ------------integrate the whole step --------------------------------
@@ -851,7 +857,9 @@ CONTAINS
              ! ------------integrate the first half step ------------------------
 
              zeta = zeta_old + 0.5D0 * dz
+             
              zeta_lith = zeta 
+             
              CALL update_radius(zeta)
 
              IF ( verbose_level .GE. 1 ) THEN
@@ -925,6 +933,7 @@ CONTAINS
              END IF
 
              zeta_lith = zeta 
+             
              CALL update_radius(zeta)
 
              ! use the solution of the whole step as initial guess
@@ -1021,42 +1030,62 @@ CONTAINS
 
           END IF
 
-
           ! ---- Check if the fragmentation threshold is reached ---------------
 
           IF ( EXPLOSIVE_FLAG ) THEN
 
-             alfa_2_half2 = SUM(qp_half2(idx_alfa_first:idx_alfa_last)) 
-             alfa_2_full = SUM(qp_full(idx_alfa_first:idx_alfa_last)) 
-             alfa_2_qp = SUM(qp(idx_alfa_first:idx_alfa_last))
+             IF( fragmentation_model .EQ. 1 ) THEN
 
-             IF ( alfa_2_half2 .GT. frag_thr ) THEN
+                alfa_2_half2 = SUM(qp_half2(idx_alfa_first:idx_alfa_last)) 
+                alfa_2_full = SUM(qp_full(idx_alfa_first:idx_alfa_last)) 
+                alfa_2_qp = SUM(qp(idx_alfa_first:idx_alfa_last))
 
-                fragmentation_half2 = .TRUE.
+                IF ( alfa_2_half2 .GT. frag_thr ) THEN
 
-             ELSE
+                   fragmentation_half2 = .TRUE.
 
-                fragmentation_half2 = .FALSE.
+                ELSE
 
+                   fragmentation_half2 = .FALSE.
+
+                END IF
+
+                IF ( alfa_2_full .GT. frag_thr ) THEN
+
+                   fragmentation_full = .TRUE.
+
+                ELSE
+
+                   fragmentation_full = .FALSE.
+
+                END IF
+
+                IF ( ( .NOT.fragmentation )                                        &
+                     .AND. ( fragmentation_half2 .OR. fragmentation_full )         &
+                     .AND. ( frag_thr - alfa_2_qp .GT. 1.D-4 )  ) THEN
+
+                   check_convergence = .FALSE.
+
+                END IF
+             
              END IF
+             
+             IF ( fragmentation_model .EQ. 3 ) THEN
 
-             IF ( alfa_2_full .GT. frag_thr ) THEN
-
-                fragmentation_full = .TRUE.
-
-             ELSE
-
-                fragmentation_full = .FALSE.
-
-             END IF
-
-
-             IF ( ( .NOT.fragmentation )                                        &
-                  .AND. ( fragmentation_half2 .OR. fragmentation_full )         &
-                  .AND. ( frag_thr - alfa_2_qp .GT. 1.D-4 )  ) THEN
-
-                check_convergence = .FALSE.
-
+                CALL phys_var_qp( r_qp = qp_full )
+                CALL eos
+                CALL mixture_viscosity
+                
+                mixture_viscosity_full = REAL( visc_mix )
+		melt_viscosity_full = REAL( visc_melt )
+                beta_c_tot_full = SUM(qp_full(idx_cry_first:idx_cry_last))
+                !u_1_full = qp_full(idx_u1)
+                
+                !strain_rate_thr_full = 0.01D0 * ( 1.0D0 - beta_c_tot_full             & 
+		!     / max_packing_fraction )  elastic_modulus / melt_viscosity_full
+                
+		!STOP
+             
              END IF
 
           END IF
@@ -1111,7 +1140,6 @@ CONTAINS
              ! --- if the error is big repeat the step with smaller dz
 
              dz = 0.950D0 * dz
-
              fluxes_old = fluxes_temp
              nh_terms_old = nh_terms_temp
 
@@ -1139,11 +1167,11 @@ CONTAINS
              DO WHILE ( ( z_comp(idx_zeta) .LT. zeta ) .AND.                    &
                   ( idx_zeta .LE. comp_cells ) )
 
-                coeff_zeta = (  z_comp(idx_zeta) - ( zeta - dz ) ) / dz 
+                coeff_zeta = (  z_comp( idx_zeta ) - ( zeta - dz ) ) / dz 
 
                 qp_comp = coeff_zeta * qp + ( 1.D0 - coeff_zeta ) * qp_old
 
-                CALL output_steady(z_comp(idx_zeta),qp_comp,radius)
+                CALL output_steady( z_comp( idx_zeta ) , qp_comp , radius )
 
                 idx_zeta = idx_zeta + 1
 
@@ -1153,7 +1181,7 @@ CONTAINS
 
           ELSE
 
-             CALL output_steady(zeta,qp,radius)
+             CALL output_steady( zeta , qp , radius )
 
           END IF
 
@@ -1202,17 +1230,20 @@ CONTAINS
 
        IF ( EXPLOSIVE_FLAG ) THEN
 
-          alfa_2_qp = SUM(qp(idx_alfa_first:idx_alfa_last))
+          IF( fragmentation_model .EQ. 1 ) THEN
+          
+             alfa_2_qp = SUM(qp(idx_alfa_first:idx_alfa_last))
 
-          IF ( ( alfa_2_qp .GT. frag_thr) .AND.                                 &
-               ( .NOT. fragmentation ) )THEN
+             IF ( ( alfa_2_qp .GT. frag_thr ) .AND.                                 &
+                  ( .NOT. fragmentation ) )THEN
 
-             frag_eff = 1.0D0
-             fragmentation = .TRUE.
+                frag_eff = 1.0D0
+                fragmentation = .TRUE.
 
-             WRITE(*,*) 'Fragmentation at z = ',zeta
-             ! verbose_level = 3
+                WRITE(*,*) 'Fragmentation at z = ',zeta
 
+             END IF
+          
           END IF
 
        END IF

@@ -16,16 +16,16 @@ MODULE equations
   USE parameters, ONLY : n_eqns , n_vars, n_components
   USE parameters, ONLY : n_cry , n_gas , n_mom
 
-  USE parameters, ONLY : idx_p1 , idx_p2 , idx_u1 , idx_u2 , idx_T ,            &
-       idx_xd_first , idx_xd_last , idx_alfa_first , idx_alfa_last ,            &
-       idx_cry_first , idx_cry_last, idx_components_first,              &
+  USE parameters, ONLY : idx_p1 , idx_p2 , idx_u1 , idx_u2 , idx_T ,	&
+       idx_xd_first , idx_xd_last , idx_alfa_first , idx_alfa_last ,	&
+       idx_cry_first , idx_cry_last, idx_lithics , idx_components_first ,	&
        idx_components_last
   
-  USE parameters, ONLY : idx_mix_mass_eqn , idx_vol1_eqn , idx_mix_mom_eqn ,    &
-       idx_rel_vel_eqn , idx_mix_engy_eqn , idx_dis_gas_eqn_first ,             &
-       idx_dis_gas_eqn_last , idx_ex_gas_eqn_first , idx_ex_gas_eqn_last ,      &
-       idx_cry_eqn_first , idx_cry_eqn_last, idx_components_eqn_first,          &
-       idx_components_eqn_last
+  USE parameters, ONLY : idx_mix_mass_eqn , idx_vol1_eqn , idx_mix_mom_eqn ,	&
+       idx_rel_vel_eqn , idx_mix_engy_eqn , idx_dis_gas_eqn_first ,	&
+       idx_dis_gas_eqn_last , idx_ex_gas_eqn_first , idx_ex_gas_eqn_last ,	&
+       idx_cry_eqn_first , idx_cry_eqn_last , idx_lithics_eqn ,		&
+       idx_components_eqn_first, idx_components_eqn_last
   
   USE melts_fit_module
   
@@ -76,7 +76,6 @@ MODULE equations
 
   !> Minimum depth of influx
   REAL*8 :: min_z_influx
-
   REAL*8 :: delta_z_influx
 
   !> Maximum depth of influx
@@ -96,6 +95,19 @@ MODULE equations
 
   !> Water viscosity
   REAL*8 :: visc_w
+
+  !> Total lithics influx
+  REAL*8 :: total_lithics_flux
+
+  !> Minimum depth of lithics influx
+  REAL*8 :: min_z_lithics_influx
+
+  !> Maximum depth of lithics influx
+  REAL*8 :: max_z_lithics_influx
+
+  !> Lithics temperature
+  REAL*8 :: T_l
+
 
 CONTAINS
 
@@ -139,21 +151,17 @@ CONTAINS
 
     END IF
 
-    p_1 = qp(idx_p1)
-    p_2 = qp(idx_p2)
-    u_1 = qp(idx_u1)
-    u_2 = qp(idx_u2)
-    T = qp(idx_T)
+    p_1 = qp( idx_p1 )
+    p_2 = qp( idx_p2 )
+    u_1 = qp( idx_u1 )
+    u_2 = qp( idx_u2 )
+    T = qp( idx_T )
 
-    ! dissolved and axsolved gas variables
-    x_d_md(1:n_gas) = qp(idx_xd_first:idx_xd_last)
-
-    alfa_g(1:n_gas) = qp(idx_alfa_first:idx_alfa_last)
-
-    alfa_2 = SUM( alfa_g(1:n_gas) )
-
-    alfa_g_2(1:n_gas) = alfa_g(1:n_gas) / alfa_2
-
+    ! dissolved and exsolved gas variables
+    x_d_md( 1 : n_gas ) = qp( idx_xd_first : idx_xd_last )
+    alfa_g( 1 : n_gas ) = qp( idx_alfa_first : idx_alfa_last )
+    alfa_2 = SUM( alfa_g( 1 : n_gas ) )
+    alfa_g_2( 1 : n_gas ) = alfa_g( 1 : n_gas ) / alfa_2
     alfa_1 = 1.D0 - alfa_2
 
     ! crystal variables
@@ -165,29 +173,29 @@ CONTAINS
 
              DO k = 1 , 2         
   
-                mom_cry(i,j,k) = qp( idx_cry_first + 2 * n_mom * ( i - 1 ) + 2 * j + k - 1 ) 
+                mom_cry( i , j , k ) = qp( idx_cry_first + 2 * n_mom * ( i - 1 ) + 2 * j + k - 1 ) 
 
              END DO
 
           END DO
           
-          beta(i) = MAX( MIN( REAL( SUM( mom_cry( i , 1 , 1 : 2 ) ) / alfa_1 / rho_c(i) ) , beta_max(i) ), beta0(i) )
+          beta( i ) = MAX( MIN( REAL( SUM( mom_cry( i , 1 , 1 : 2 ) ) / alfa_1 / rho_c( i ) ) , beta_max( i ) ), beta0( i ) )
 
        END DO
 
        DO i = 1 , n_components
 
-          rhoB_components(i) = qp(idx_components_eqn_first - 1 + i) 
+          rhoB_components( i ) = qp( idx_components_eqn_first - 1 + i ) 
 
        ENDDO
 
        DO i = 1 , n_cry 
 
-         sum_rhoB_components(i) = DCMPLX(0.D0, 0.D0)
+          sum_rhoB_components(i) = DCMPLX( 0.D0 , 0.D0 )
 
           DO j = 1,n_components
 
-             sum_rhoB_components(i) = sum_rhoB_components(i) + rhoB_components(j) * rel_cry_components(j,i) 
+             sum_rhoB_components( i ) = sum_rhoB_components( i ) + rhoB_components( j ) * rel_cry_components( j , i ) 
 
           END DO
 
@@ -195,24 +203,29 @@ CONTAINS
 
     ELSE
 
-       beta(1:n_cry) = qp( idx_cry_first : idx_cry_last )
+       beta( 1 : n_cry ) = qp( idx_cry_first : idx_cry_last )
 
     END IF
        
-    ! eval_densities requires: beta, x_d_md , p_1 , p_2 , T
+    ! Lithics
+    alfa_l_1 = qp( idx_lithics )
+       
+    ! eval_densities requires: beta, x_d_md , p_1 , p_2 , T, alfa_l_1
     CALL eval_densities
 
     alfarho_2 = alfa_2 * rho_2
 
-    x_c_1(1:n_cry) = rho_c(1:n_cry) * beta(1:n_cry) / rho_1
+    x_l_1 = rho_l * alfa_l_1 / rho_1
 
-    x_md_1 = DCMPLX(1.D0,0.D0) - SUM(x_c_1)
+    x_c_1( 1 : n_cry ) = rho_c( 1 : n_cry ) * beta( 1 : n_cry ) * ( 1.D0 - alfa_l_1 ) / rho_1
 
-    x_d_1(1:n_gas) = x_d_md(1:n_gas) * x_md_1
+    x_md_1 = DCMPLX( 1.D0 , 0.D0 ) - SUM( x_c_1 ) - x_l_1
 
-    x_m_1 = DCMPLX(1.D0,0.D0) - SUM(x_d_1) - SUM(x_c_1)
+    x_d_1( 1 : n_gas ) = x_d_md( 1 : n_gas ) * x_md_1
 
-    alfa_d_1(1:n_gas) = rho_1 * x_d_1(1:n_gas) / rho_d(1:n_gas) 
+    x_m_1 = DCMPLX( 1.D0 , 0.D0 ) - SUM( x_d_1 ) - SUM( x_c_1 ) - x_l_1
+
+    alfa_d_1( 1 : n_gas ) = rho_1 * x_d_1( 1 : n_gas ) / rho_d( 1 : n_gas ) 
 
     alfa_m_1 = rho_1 * x_m_1 / rho_m
 
@@ -222,25 +235,27 @@ CONTAINS
 
     x_2 = alfa_2 * rho_2 / rho_mix
 
-    x_g(1:n_gas) = alfa_g(1:n_gas) * rho_g(1:n_gas) / rho_mix
+    x_g( 1 : n_gas ) = alfa_g( 1 : n_gas ) * rho_g( 1 : n_gas ) / rho_mix
 
-    x_g_2(1:n_gas) = x_g(1:n_gas) / x_2
+    x_g_2( 1 : n_gas ) = x_g( 1 : n_gas ) / x_2
 
-    x_d(1:n_gas) = x_d_1(1:n_gas) * x_1
+    x_d( 1 : n_gas ) = x_d_1( 1 : n_gas ) * x_1
 
     x_m = x_m_1 * x_1
 
-    x_c(1:n_cry) = x_c_1(1:n_cry) * x_1
+    x_c( 1 : n_cry ) = x_c_1( 1 : n_cry ) * x_1
+
+    x_l = x_l_1 * x_1
 
     u_mix = x_1 * u_1 + x_2 * u_2
 
     rhoB_m = rho_mix * x_m
 
-    rhoB_c(1:n_cry) = rho_mix * x_c(1:n_cry)
+    rhoB_c( 1 : n_cry ) = rho_mix * x_c( 1 : n_cry )
 
-    cv_mix = x_m * cv_m + SUM( x_c(1:n_cry) * cv_c(1:n_cry) )                   &
-         + SUM( x_d(1:n_gas) * cv_d(1:n_gas) )                                  &
-         + SUM( x_g(1:n_gas) * cv_g(1:n_gas) )
+    cv_mix = x_m * cv_m + SUM( x_c( 1 : n_cry ) * cv_c( 1 : n_cry ) )	&
+         + SUM( x_d( 1 : n_gas ) * cv_d( 1 : n_gas ) )		        &
+         + SUM( x_g( 1 : n_gas ) * cv_g( 1 : n_gas ) ) + x_l * cv_l
 
   END SUBROUTINE phys_var_qp
 
@@ -265,51 +280,52 @@ CONTAINS
 
     IMPLICIT none
 
-    REAL*8, INTENT(IN) :: r_qp(n_vars)
-    REAL*8, INTENT(OUT) :: qp2(1+n_cry+n_gas+n_gas+4+n_cry)
+    REAL*8, INTENT(IN) :: r_qp( n_vars )
+    REAL*8, INTENT(OUT) :: qp2( 1 + n_cry + n_gas + n_gas + 4 + n_cry )
 
     COMPLEX*16 :: qp(n_vars)
 
     INTEGER :: i
 
-    DO i = 1,n_vars
+    DO i = 1 , n_vars
 
-       qp(i) = DCMPLX( r_qp(i), 0.D0 )
+       qp( i ) = DCMPLX( r_qp( i ) , 0.D0 )
 
     END DO
 
     CALL phys_var_qp( c_qp = qp )
+    
     CALL eos
 
     CALL f_beta_eq
 
     CALL f_xdis_eq
 
-    qp2(1) = REAL(rho_1)
+    qp2( 1 ) = REAL( rho_1 )
 
-    qp2(1+1:1+n_gas) = REAL(rho_g(1:n_gas))
+    qp2( 1 + 1 : 1 + n_gas ) = REAL( rho_g( 1 : n_gas ) )
 
-    qp2(1+n_gas+1:1+n_gas+n_cry) = REAL(beta_eq(1:n_cry))
+    qp2( 1 + n_gas + 1 : 1 + n_gas + n_cry ) = REAL( beta_eq( 1 : n_cry ) )
 
-    qp2(1+n_gas+n_cry+1:1+n_gas+n_cry+n_gas) = REAL( x_d_md_eq(1:n_gas) )
+    qp2( 1 + n_gas + n_cry + 1 : 1 + n_gas + n_cry + n_gas ) = REAL( x_d_md_eq( 1 : n_gas ) )
 
-    qp2(1+n_gas+n_cry+n_gas+5:1+n_gas+n_cry+n_gas+4+n_cry) = REAL( beta(1:n_cry) )
+    qp2( 1 + n_gas + n_cry + n_gas + 5 : 1 + n_gas + n_cry + n_gas + 4 + n_cry ) = REAL( beta( 1 : n_cry ) )
 
     CALL mixture_viscosity
 
-    qp2(1+n_gas+n_cry+n_gas+1) = REAL( visc_mix )
+    qp2( 1 + n_gas + n_cry + n_gas + 1 ) = REAL( visc_mix )
 
     CALL f_viscmelt
 
-    qp2(1+n_gas+n_cry+n_gas+2) = REAL( visc_melt )
+    qp2( 1 + n_gas + n_cry + n_gas + 2 ) = REAL( visc_melt )
 
     CALL f_theta
 
-    qp2(1+n_gas+n_cry+n_gas+3) = REAL( theta )
+    qp2( 1 + n_gas + n_cry + n_gas + 3 ) = REAL( theta )
 
     CALL f_bubbles
 
-    qp2(1+n_gas+n_cry+n_gas+4) = REAL( visc_rel_bubbles )
+    qp2( 1 + n_gas + n_cry + n_gas + 4 ) = REAL( visc_rel_bubbles )
 
   END SUBROUTINE eval_qp2
 
@@ -334,21 +350,21 @@ CONTAINS
 
     IMPLICIT none
 
-    COMPLEX*16, INTENT(IN), OPTIONAL :: c_qp(n_vars)
-    COMPLEX*16, INTENT(OUT), OPTIONAL :: c_flux(n_eqns)
-    REAL*8, INTENT(IN), OPTIONAL :: r_qp(n_vars)
-    REAL*8, INTENT(OUT), OPTIONAL :: r_flux(n_eqns)
+    COMPLEX*16, INTENT(IN), OPTIONAL :: c_qp( n_vars )
+    COMPLEX*16, INTENT(OUT), OPTIONAL :: c_flux( n_eqns )
+    REAL*8, INTENT(IN), OPTIONAL :: r_qp( n_vars )
+    REAL*8, INTENT(OUT), OPTIONAL :: r_flux( n_eqns )
 
-    COMPLEX*16 :: qp(n_eqns)
-    COMPLEX*16 :: flux(n_eqns)
+    COMPLEX*16 :: qp( n_eqns )
+    COMPLEX*16 :: flux( n_eqns )
 
     INTEGER :: i , j , k
 
-    IF ( present(c_qp) .AND. present(c_flux) ) THEN
+    IF ( present( c_qp ) .AND. present( c_flux ) ) THEN
 
        qp = c_qp
 
-    ELSEIF ( present(r_qp) .AND. present(r_flux) ) THEN
+    ELSEIF ( present( r_qp ) .AND. present( r_flux ) ) THEN
 
        qp = DCMPLX( r_qp , 0.D0 )
 
@@ -362,120 +378,121 @@ CONTAINS
     CALL phys_var_qp( c_qp = qp )
     CALL eos
 
-    flux(1:n_eqns) = DCMPLX(0.D0,0.D0)
+    flux( 1 : n_eqns ) = DCMPLX(0.D0,0.D0)
 
     !---- Mixture Density -------------------------------------------------------
-    flux(idx_mix_mass_eqn) = rho_mix * u_mix * radius**2
+    flux( idx_mix_mass_eqn ) = rho_mix * u_mix * radius ** 2
 
     IF ( verbose_level .GE. 3 ) THEN
 
        WRITE(*,*) 'Mixture mass flux'
 
-       WRITE(*,*) flux(idx_mix_mass_eqn)
+       WRITE(*,*) flux( idx_mix_mass_eqn )
 
     END IF
        
     !---- Volumetric Fraction First Phase ---------------------------------------
     IF ( p_relax_model .EQ. 'single' ) THEN
 
-       flux(idx_vol1_eqn) = DCMPLX( 0.D0 , 0.D0 ) 
+       flux( idx_vol1_eqn ) = DCMPLX( 0.D0 , 0.D0 ) 
 
     ELSE
 
-       flux(idx_vol1_eqn) = rho_mix * u_mix * alfa_1 * radius**2
+       flux( idx_vol1_eqn ) = rho_mix * u_mix * alfa_1 * radius ** 2
 
     END IF
 
     IF ( verbose_level .GE. 3 ) THEN
 
-       WRITE(*,*) 'Volume Fraction1 flux'
-       WRITE(*,*) flux(idx_vol1_eqn)
+       WRITE( * , * ) 'Volume Fraction flux'
+       WRITE( * , * ) flux( idx_vol1_eqn )
 
     END IF
     
     !---- Mixture Momentum ------------------------------------------------------
-    flux(idx_mix_mom_eqn) = ( alfa_1 * rho_1 * u_1**2 + alfa_2 * rho_2 * u_2**2 &
-         + alfa_1 * p_1 + alfa_2 * p_2 ) * radius**2
+    flux( idx_mix_mom_eqn ) = ( alfa_1 * rho_1 * u_1 ** 2 + alfa_2 * rho_2 * u_2 ** 2	&
+         + alfa_1 * p_1 + alfa_2 * p_2 ) * radius ** 2
 
     IF ( verbose_level .GE. 3 ) THEN
        
        WRITE(*,*) 'Mixture momentum flux'
-       WRITE(*,*) flux(idx_mix_mom_eqn)
+       WRITE(*,*) flux( idx_mix_mom_eqn )
        
     END IF
            
     !---- Relative Velocity -----------------------------------------------------
     IF ( drag_funct_model .EQ. 'single_velocity' ) THEN
 
-       flux(idx_rel_vel_eqn) = DCMPLX( 0.D0 , 0.D0 ) 
+       flux( idx_rel_vel_eqn ) = DCMPLX( 0.D0 , 0.D0 ) 
 
     ELSE
 
-       flux(idx_rel_vel_eqn) = ( 0.5D0 * ( u_1 * u_1 - u_2 * u_2 )              &
-            + ( mu_1 - mu_2 ) ) * radius**2
+       flux( idx_rel_vel_eqn ) = ( 0.5D0 * ( u_1 * u_1 - u_2 * u_2 )		&
+            + ( mu_1 - mu_2 ) ) * radius ** 2
 
     END IF
 
     IF ( verbose_level .GE. 3 ) THEN
 
        WRITE(*,*) 'Relative velocity flux'
-       WRITE(*,*) flux(idx_rel_vel_eqn)
+       WRITE(*,*) flux( idx_rel_vel_eqn )
 
     END IF
        
     !---- Total Energy ----------------------------------------------------------
     IF ( isothermal ) THEN
 
-       flux(idx_mix_engy_eqn) = DCMPLX( 0.D0 , 0.D0 )
+       flux( idx_mix_engy_eqn ) = DCMPLX( 0.D0 , 0.D0 )
 
     ELSE
 
-       flux(idx_mix_engy_eqn) = ( alfa_1 * rho_1 * u_1 * ( e_1 + p_1/rho_1      &
-            + 0.5D0 * u_1 * u_1 ) + alfa_2 * rho_2 * u_2 * ( e_2 + p_2/rho_2    &
-            + 0.5D0 * u_2* u_2 ) - rho_mix * x_1 * x_2 * ( u_1 - u_2 )          &
-            * ( s_1 - s_2 ) * T ) * radius**2
+       flux( idx_mix_engy_eqn ) = ( alfa_1 * rho_1 * u_1 * ( e_1 + p_1 / rho_1	&
+            + 0.5D0 * u_1 * u_1 ) + alfa_2 * rho_2 * u_2 * ( e_2 + p_2 / rho_2	&
+            + 0.5D0 * u_2 * u_2 ) - rho_mix * x_1 * x_2 * ( u_1 - u_2 )		&
+            * ( s_1 - s_2 ) * T ) * radius ** 2
     END IF
 
     IF ( verbose_level .GE. 3 ) THEN
 
        WRITE(*,*) 'Mixture energy flux'
-       WRITE(*,*) flux(idx_mix_engy_eqn)
+       WRITE(*,*) flux( idx_mix_engy_eqn )
 
     END IF
 
     !----- Dissolved Gas Phases -------------------------------------------------
-    flux(idx_dis_gas_eqn_first:idx_dis_gas_eqn_last) =                          &
-         ( x_d_md(1:n_gas) * alfa_1 *                                             &
-         ( rho_1 - SUM( beta(1:n_cry) * rho_c(1:n_cry) ) ) * u_1 ) * radius**2
+    flux( idx_dis_gas_eqn_first : idx_dis_gas_eqn_last ) =		&
+         ( x_d_md( 1 : n_gas ) * alfa_1 * ( rho_1 - SUM( beta( 1 : n_cry )	&
+         * rho_c( 1 : n_cry ) ) * ( 1.0D0 - alfa_l_1 ) - alfa_l_1 	&
+         * rho_l ) ) * u_1 * radius ** 2
 
     IF ( verbose_level .GE. 3 ) THEN
 
-       WRITE(*,*) 'Dissolved gas mass fraction fluxes'
-       WRITE(*,*) flux(idx_ex_gas_eqn_first:idx_ex_gas_eqn_last)
+       WRITE( * , * ) 'Dissolved gas mass fraction fluxes'
+       WRITE( * , * ) flux( idx_ex_gas_eqn_first : idx_ex_gas_eqn_last )
 
     END IF
 
     !---- Mass Fraction Exsolved Gas Phases -------------------------------------
-    flux(idx_ex_gas_eqn_first:idx_ex_gas_eqn_last) = alfa_g(1:n_gas) *          &
-         rho_g(1:n_gas) * u_2 * radius**2
+    flux( idx_ex_gas_eqn_first : idx_ex_gas_eqn_last ) = alfa_g( 1 : n_gas ) *	&
+         rho_g( 1 : n_gas ) * u_2 * radius ** 2
 
     IF ( verbose_level .GE. 3 ) THEN
 
-       WRITE(*,*) 'Mass fraction exsolved gas'
-       WRITE(*,*) flux(idx_ex_gas_eqn_first:idx_ex_gas_eqn_last)
+       WRITE( * , * ) 'Mass fraction exsolved gas'
+       WRITE( * , * ) flux( idx_ex_gas_eqn_first : idx_ex_gas_eqn_last )
 
     END IF
 
     !----- Crystal Phases -------------------------------------------------------
     IF ( method_of_moments_flag ) THEN
        
-       DO i=1,n_cry
+       DO i = 1 , n_cry
     
-          DO j=0,n_mom-1
+          DO j = 0 , n_mom - 1
     
-             DO k=1,2
+             DO k = 1 , 2
                     
-                flux(idx_cry_eqn_first + 2 * n_mom * (i - 1) + 2 * j + k - 1) = mom_cry(i,j,k) * u_1 * radius**2
+                flux( idx_cry_eqn_first + 2 * n_mom * ( i - 1 ) + 2 * j + k - 1 ) = mom_cry( i , j , k ) * u_1 * radius ** 2
 
              END DO
 
@@ -483,30 +500,34 @@ CONTAINS
 
        END DO
 
-       DO i = 1,n_components
+       DO i = 1 , n_components
 
-          flux(idx_components_eqn_first - 1 + i) = rhoB_components(i) * u_1 * radius ** 2
+          flux( idx_components_eqn_first - 1 + i ) = rhoB_components( i ) * u_1 * radius ** 2
 
        ENDDO
 
     ELSE
 
-       flux( idx_cry_eqn_first : idx_cry_eqn_last ) = alfa_1 * rho_c(1:n_cry) * beta(1:n_cry) * u_1 * radius**2
+       flux( idx_cry_eqn_first : idx_cry_eqn_last ) = alfa_1 * rho_c( 1 : n_cry ) * beta( 1 : n_cry ) &
+          * ( 1.0D0 - alfa_l_1 ) * u_1 * radius ** 2
 
        IF ( verbose_level .GE. 3 ) THEN
        
-          WRITE(*,*) 'Crystal volume fraction'
-          WRITE(*,*) flux(idx_cry_eqn_first:idx_cry_eqn_last)
+          WRITE( * , * ) 'Crystal volume fraction'
+          WRITE( * , * ) flux( idx_cry_eqn_first : idx_cry_eqn_last )
           
        END IF
        
     END IF
-    
-    IF ( present(c_qp) .AND. present(c_flux) ) THEN
+
+    !---- Lithic fragments -----------------------------------------------------
+    flux( idx_lithics_eqn ) = alfa_1 * rho_l * alfa_l_1 * u_1 * radius ** 2
+
+    IF ( present( c_qp ) .AND. present( c_flux ) ) THEN
 
        c_flux = flux
 
-    ELSEIF ( present(r_qp) .AND. present(r_flux) ) THEN
+    ELSEIF ( present( r_qp ) .AND. present( r_flux ) ) THEN
 
        r_flux = REAL( flux )
 
@@ -537,36 +558,34 @@ CONTAINS
     USE geometry, ONLY : radius
     IMPLICIT NONE
 
-    COMPLEX*16, INTENT(IN), OPTIONAL :: c_qp(n_vars)
-    COMPLEX*16, INTENT(OUT), OPTIONAL :: c_nh_term_impl(n_eqns)
-    REAL*8, INTENT(IN), OPTIONAL :: r_qp(n_vars)
-    REAL*8, INTENT(OUT), OPTIONAL :: r_nh_term_impl(n_eqns)
+    COMPLEX*16, INTENT(IN), OPTIONAL :: c_qp( n_vars )
+    COMPLEX*16, INTENT(OUT), OPTIONAL :: c_nh_term_impl( n_eqns )
+    REAL*8, INTENT(IN), OPTIONAL :: r_qp( n_vars )
+    REAL*8, INTENT(OUT), OPTIONAL :: r_nh_term_impl( n_eqns )
 
-    COMPLEX*16 :: qp(n_eqns)
-
-    COMPLEX*16 :: nh_term_impl(n_eqns)
-
-    COMPLEX*16 :: relaxation_term(n_eqns)
-    COMPLEX*16 :: forces_term(n_eqns)
-    COMPLEX*16 :: source_term(n_eqns)
+    COMPLEX*16 :: qp( n_eqns )
+    COMPLEX*16 :: nh_term_impl( n_eqns )
+    COMPLEX*16 :: relaxation_term( n_eqns )
+    COMPLEX*16 :: forces_term( n_eqns )
+    COMPLEX*16 :: source_term( n_eqns )
 
     INTEGER :: i
 
-    IF ( present(c_qp) .AND. present(c_nh_term_impl) ) THEN
+    IF ( present( c_qp ) .AND. present( c_nh_term_impl ) ) THEN
 
        qp = c_qp
 
-    ELSEIF ( present(r_qp) .AND. present(r_nh_term_impl) ) THEN
+    ELSEIF ( present( r_qp ) .AND. present( r_nh_term_impl ) ) THEN
 
-       DO i = 1,n_eqns
+       DO i = 1 , n_eqns
 
-          qp(i) = DCMPLX( r_qp(i) , 0.D0 )
+          qp( i ) = DCMPLX( r_qp( i ) , 0.D0 )
 
        END DO
 
     ELSE
 
-       WRITE(*,*) 'Constitutive, eval_fluxes: problem with arguments'
+       WRITE( * , * ) 'Constitutive, eval_fluxes: problem with arguments'
        STOP
 
     END IF
@@ -587,23 +606,23 @@ CONTAINS
     IF ( verbose_level .GE. 3 ) THEN
 
        WRITE(*,*) 'relaxation_term'
-       WRITE(*,*) relaxation_term / ( radius**2 )
+       WRITE(*,*) relaxation_term / ( radius ** 2 )
     
        WRITE(*,*) 'forces_term'
-       WRITE(*,*) forces_term / ( radius**2 )
+       WRITE(*,*) forces_term / ( radius ** 2 )
     
        WRITE(*,*) 'source_term'
-       WRITE(*,*) source_term / ( radius**2 )
+       WRITE(*,*) source_term / ( radius ** 2 )
     
     END IF
 
     nh_term_impl = relaxation_term + forces_term + source_term
 
-    IF ( present(c_qp) .AND. present(c_nh_term_impl) ) THEN
+    IF ( present( c_qp ) .AND. present( c_nh_term_impl ) ) THEN
 
        c_nh_term_impl = nh_term_impl
 
-    ELSEIF ( present(r_qp) .AND. present(r_nh_term_impl) ) THEN
+    ELSEIF ( present( r_qp ) .AND. present( r_nh_term_impl ) ) THEN
 
        r_nh_term_impl = REAL( nh_term_impl )
 
@@ -628,51 +647,49 @@ CONTAINS
     USE geometry, ONLY : radius, d_qradius
     IMPLICIT none
 
-    COMPLEX*16, INTENT(OUT) :: relaxation_term(n_eqns)
+    COMPLEX*16, INTENT(OUT) :: relaxation_term( n_eqns )
 
     COMPLEX*16 :: pressure_relaxation 
     COMPLEX*16 :: velocity_relaxation
-
     INTEGER :: i , j , k
     INTEGER :: idx
 
     idx = 0
-
-    relaxation_term(1:n_eqns) = DCMPLX(0.D0,0.D0)
+    relaxation_term( 1 : n_eqns ) = DCMPLX( 0.D0 , 0.D0 )
 
     ! relaxation term for the mixture density -----------------------------------
-    relaxation_term(idx_mix_mass_eqn) = DCMPLX(0.D0,0.D0)
+    relaxation_term( idx_mix_mass_eqn ) = DCMPLX( 0.D0 , 0.D0 )
 
     ! relaxation term for the volume fraction equation --------------------------
     CALL press_relax_term( pressure_relaxation )
-    relaxation_term(idx_vol1_eqn) = pressure_relaxation * radius**2
+    relaxation_term( idx_vol1_eqn ) = pressure_relaxation * radius ** 2
 
     ! relaxation term for the mixture momentum ----------------------------------
-    relaxation_term(idx_mix_mom_eqn) = (1.D0 - frag_eff) * p_1 * d_qradius + &
-	    (frag_eff) * p_2 * d_qradius
+    relaxation_term( idx_mix_mom_eqn ) = ( 1.D0 - frag_eff ) * p_1 * d_qradius +	&
+	    ( frag_eff ) * p_2 * d_qradius
 
     ! relaxation term for relative velocity -------------------------------------
     CALL vel_relax_term( velocity_relaxation )
-    relaxation_term(idx_rel_vel_eqn) = velocity_relaxation * radius**2
+    relaxation_term( idx_rel_vel_eqn ) = velocity_relaxation * radius ** 2
 
     ! relaxation term for the mixture energy ------------------------------------
-    relaxation_term(idx_mix_engy_eqn) = (1.D0 - frag_eff) * p_1 * u_1 * d_qradius + &
-	    (frag_eff) * p_2 * u_2 * d_qradius
+    relaxation_term( idx_mix_engy_eqn ) = ( 1.D0 - frag_eff ) * p_1 * u_1 * d_qradius +	&
+	    ( frag_eff ) * p_2 * u_2 * d_qradius
 
     ! relaxation term for dissolved gas -----------------------------------------
 
     CALL f_xdis_eq
 
-    relaxation_term(idx_dis_gas_eqn_first:idx_dis_gas_eqn_last) =               &
-         - ( x_d_md(1:n_gas) - x_d_md_eq(1:n_gas) ) * ( 1.D0 - alfa_2 )         &
-         * ( rho_1 - SUM( beta(1:n_cry) * rho_c(1:n_cry) ) ) / tau_d(1:n_gas)   &
-         * radius ** 2
+    relaxation_term( idx_dis_gas_eqn_first : idx_dis_gas_eqn_last ) =		&
+         - ( x_d_md( 1 : n_gas ) - x_d_md_eq( 1 : n_gas ) ) * ( 1.D0 - alfa_2 )	&
+         * ( rho_1 - SUM( beta( 1 : n_cry ) * rho_c( 1 : n_cry ) ) *		&
+         ( 1.0D0 - alfa_l_1 ) - alfa_l_1 * rho_l ) / tau_d( 1 : n_gas ) * radius ** 2
     
     DO i=1,n_gas
 
        IF ( REAL( x_d_md(i) ) .LT. REAL( x_d_md_eq(i) ) ) THEN
 
-          relaxation_term(idx_dis_gas_eqn_first + i - 1) = DCMPLX(0.D0,0.D0)
+          relaxation_term( idx_dis_gas_eqn_first + i - 1) = DCMPLX(0.D0,0.D0)
 
        END IF
 
@@ -682,16 +699,16 @@ CONTAINS
 
     CALL f_xdis_eq
 
-    relaxation_term(idx_ex_gas_eqn_first:idx_ex_gas_eqn_last) =                 &
-         ( x_d_md(1:n_gas) - x_d_md_eq(1:n_gas) ) * ( 1.D0 - alfa_2 )            &
-         * ( rho_1 - SUM( beta(1:n_cry) * rho_c(1:n_cry) ) ) / tau_d(1:n_gas)   &
-         * radius **2
+    relaxation_term( idx_ex_gas_eqn_first : idx_ex_gas_eqn_last ) =		&
+         ( x_d_md( 1 : n_gas ) - x_d_md_eq( 1 : n_gas ) ) * ( 1.D0 - alfa_2 )		&
+         * ( rho_1 - SUM( beta( 1 : n_cry ) * rho_c( 1 : n_cry ) ) *		&
+         ( 1.0D0 - alfa_l_1 ) - alfa_l_1 * rho_l ) / tau_d( 1 : n_gas ) * radius ** 2
     
     DO i=1,n_gas
 
-       IF ( REAL( x_d_md(i) ) .LT. REAL( x_d_md_eq(i) ) ) THEN
+       IF ( REAL( x_d_md( i) ) .LT. REAL( x_d_md_eq(i) ) ) THEN
 
-          relaxation_term(idx_ex_gas_eqn_first + i - 1) = DCMPLX(0.D0,0.D0)
+          relaxation_term( idx_ex_gas_eqn_first + i - 1 ) = DCMPLX( 0.D0 , 0.D0 )
 
        END IF
 
@@ -724,13 +741,13 @@ CONTAINS
 
                 IF(k == 1) THEN 
 
-                   relaxation_term(idx_cry_eqn_first + 2 * n_mom * (i - 1) + 2 * j + k - 1) = &
+                   relaxation_term( idx_cry_eqn_first + 2 * n_mom * (i - 1) + 2 * j + k - 1) = &
                       nucleation_rate( i , M_nucleus(i) ) * M_nucleus(i) ** j * radius**2.0 * sum_rhoB_components(i) +   &
                       radius**2 * sum_rhoB_components(i) * j * growth_mom( i , j-1 , k ) * mom_cry(i,j-1,k) 
 
                 ELSE
 
-                   relaxation_term(idx_cry_eqn_first + 2*n_mom*(i-1) + 2*j + k - 1) =  &
+                   relaxation_term( idx_cry_eqn_first + 2*n_mom*(i-1) + 2*j + k - 1) =  &
                       radius**2 * sum_rhoB_components(i) * j * growth_mom(i,j-1,k) * mom_cry(i,j-1,k) 
 
                 END IF
@@ -764,11 +781,13 @@ CONTAINS
 
        CALL f_beta_eq
 
-       relaxation_term(idx_cry_eqn_first:idx_cry_eqn_last) =                    &
-            - ( 1.d0 - alfa_2 ) * rho_c(1:n_cry)                                &
-            * ( beta(1:n_cry) - beta_eq(1:n_cry) ) / tau_c(1:n_cry) * radius ** 2
+       relaxation_term( idx_cry_eqn_first : idx_cry_eqn_last ) = - ( 1.d0 - alfa_2 )	&
+            * rho_c( 1 : n_cry )  * ( 1.0D0 - alfa_l_1 ) * ( beta( 1 : n_cry ) 	&
+            - beta_eq( 1 : n_cry ) ) / tau_c( 1 : n_cry ) * radius ** 2
 
     END IF
+
+    relaxation_term( idx_lithics_eqn ) = DCMPLX( 0.D0 , 0.D0 )
        
   END SUBROUTINE eval_relaxation_terms
 
@@ -784,16 +803,15 @@ CONTAINS
 
   SUBROUTINE eval_forces_terms( force_term )
 
-    USE geometry, ONLY : radius, f_eccen_b
+    USE geometry, ONLY : radius, f_eccen_a, f_eccen_b
     USE complexify 
     IMPLICIT none
 
     COMPLEX*16, INTENT(OUT) :: force_term(n_eqns)
 
+    COMPLEX*16 :: v_force1_raw, v_force2_raw
     COMPLEX*16 :: visc_force_1 , visc_force_2
     COMPLEX*16 :: visc_force_1_rel , visc_force_2_rel
-
-    REAL*8 :: gas_wall_drag
 
     INTEGER :: i
 
@@ -801,43 +819,37 @@ CONTAINS
 
     idx = 0
 
-    force_term(1:n_eqns) = DCMPLX(0.D0,0.D0)
+    force_term( 1 : n_eqns ) = DCMPLX( 0.D0 , 0.D0 )
 
     ! Term for the mixture density ----------------------------------------------
-    force_term(idx_mix_mass_eqn) = DCMPLX(0.D0,0.D0)
+    force_term( idx_mix_mass_eqn ) = DCMPLX( 0.D0 , 0.D0 )
 
     ! Term for the first phase volume fraction ----------------------------------
-    force_term(idx_vol1_eqn) = DCMPLX(0.D0,0.D0)
+    force_term( idx_vol1_eqn ) = DCMPLX( 0.D0 , 0.D0 )
 
     ! Term for the mixture momentum equation ------------------------------------
-    force_term(idx_mix_mom_eqn) = - rho_mix * grav * radius**2.D0
+    force_term( idx_mix_mom_eqn ) = - rho_mix * grav * radius ** 2.D0
 
     CALL mixture_viscosity
 
-    visc_force_1 = - 8.D0 * visc_mix * u_1 / f_eccen_b / f_eccen_b
+    CALL calculate_viscous_forces_terms(rho_1, rho_2, u_1, u_2, visc_mix, radius, &
+         f_eccen_a, f_eccen_b, v_force1_raw, v_force2_raw)
+
+    ! Final viscous forces assignment
+    visc_force_1 = (1.0D0 - frag_eff) * v_force1_raw
+    visc_force_2 = frag_eff * v_force2_raw
 
     ! Turbulent gas-wall friction (Degruyter et al. 2012)
 
-    gas_wall_drag = 0.03D0
-
-    visc_force_2 = - gas_wall_drag / 4.D0 * radius * rho_2 * CDABS(u_2) * u_2   &
-         / f_eccen_b / f_eccen_b
-
-    visc_force_1 = visc_force_1 * ( 1.D0 - frag_eff )
-    visc_force_2 = visc_force_2 * frag_eff
-
-    !visc_force_1 =  visc_force_1 * t
-    !visc_force_2 =  visc_force_2 * ( 1.0 - t )
-
-    force_term(idx_mix_mom_eqn) = force_term(idx_mix_mom_eqn) + visc_force_2    &
-         + visc_force_1 
-
+    force_term( idx_mix_mom_eqn ) = force_term(idx_mix_mom_eqn) + visc_force_2    &
+         + visc_force_1
+         
     ! Term for the relative velocity equation -----------------------------------
-    force_term(idx_rel_vel_eqn) = DCMPLX(0.0,0.0)
+    force_term( idx_rel_vel_eqn ) = DCMPLX( 0.0 , 0.0 )
 
     IF ( drag_funct_model .EQ. 'single_velocity' ) THEN
 
-       force_term(idx_rel_vel_eqn) = DCMPLX( 0.D0 , 0.D0 ) 
+       force_term( idx_rel_vel_eqn ) = DCMPLX( 0.D0 , 0.D0 ) 
 
     ELSE
 
@@ -845,7 +857,7 @@ CONTAINS
 
        visc_force_2_rel = - visc_force_2 / ( alfa_2 * rho_2 )
 
-       force_term(idx_rel_vel_eqn) = force_term(idx_rel_vel_eqn)                &
+       force_term( idx_rel_vel_eqn ) = force_term( idx_rel_vel_eqn )	&
             + visc_force_2_rel + visc_force_1_rel
 
     END IF
@@ -853,23 +865,23 @@ CONTAINS
     ! Term for the mixture energy -----------------------------------------------
     IF ( isothermal ) THEN
 
-       force_term(idx_mix_engy_eqn) = DCMPLX(0.d0,0.D0)
+       force_term( idx_mix_engy_eqn ) = DCMPLX( 0.d0 , 0.D0 )
 
     ELSE
 
-       force_term(idx_mix_engy_eqn) = - rho_mix * u_mix * grav * radius**2
+       force_term( idx_mix_engy_eqn ) = - rho_mix * u_mix * grav * radius ** 2
 
     END IF
 
     ! Terms for the exsolved gas phases -----------------------------------------
-    DO i=idx_dis_gas_eqn_first,idx_dis_gas_eqn_last
+    DO i = idx_dis_gas_eqn_first , idx_dis_gas_eqn_last
 
-       force_term(i) = DCMPLX(0.D0,0.D0)
+       force_term(i) = DCMPLX( 0.D0 , 0.D0 )
 
     END DO
     
     ! Terms for the dissolved gas phases ----------------------------------------
-    DO i = idx_ex_gas_eqn_first,idx_ex_gas_eqn_last
+    DO i = idx_ex_gas_eqn_first , idx_ex_gas_eqn_last
 
        force_term(i) = DCMPLX(0.d0,0.D0)
 
@@ -892,6 +904,8 @@ CONTAINS
        END DO
 
     END IF
+
+    force_term( idx_lithics_eqn ) = DCMPLX( 0.D0 , 0.D0 )
 
   END SUBROUTINE eval_forces_terms
 
@@ -949,30 +963,38 @@ CONTAINS
 
     water_mass_flux = DCMPLX(0.D0,0.D0)
 
-    source_term(1:n_eqns) = DCMPLX(0.D0,0.D0)
+    source_term( 1 : n_eqns ) = DCMPLX(0.D0,0.D0)
 
     ! --- TOTAL MASS SOURCE TERM ------------------------------------------------
     IF ( lateral_degassing ) THEN
 
-       source_term(idx_mix_mass_eqn) = - 2.D0 * q_lat * radius * f_eccen_a 
+       source_term( idx_mix_mass_eqn ) = - 2.D0 * q_lat * radius * f_eccen_a 
 
     ELSE
 
-       source_term(idx_mix_mass_eqn) = DCMPLX(0.D0,0.D0)
+       source_term( idx_mix_mass_eqn ) = DCMPLX(0.D0,0.D0)
 
+    END IF
+
+    IF ( ( zeta_lith .GT. min_z_lithics_influx ) .AND.                            &
+            ( zeta_lith .LT. max_z_lithics_influx ) ) THEN
+    
+       source_term( idx_mix_mass_eqn ) = source_term( idx_mix_mass_eqn ) +             &
+          frag_eff * 2.D0 * total_lithics_flux * radius * f_eccen_a / ( max_z_lithics_influx -  &
+          min_z_lithics_influx )
+    
     END IF
 
     IF ( ext_water_flag ) THEN
 
-       rho_w = 971.80  ! 80C. For shallow aquifers, the effect of P is expected
-                       ! to be less important
+       rho_w = 971.80
        
        IF ( ( zeta_lith .GT. min_z_influx ) .AND.                               &
             ( zeta_lith .LT. min_z_influx + delta_z_influx ) ) THEN
           
           IF ( total_water_influx .GT. 0.D0 ) THEN
              
-             water_mass_flux = DCMPLX( total_water_influx/delta_z_influx , 0.D0)
+             water_mass_flux = DCMPLX( total_water_influx / delta_z_influx , 0.D0)
              
           ELSE
              
@@ -1016,47 +1038,47 @@ CONTAINS
           
        ELSE
           
-          water_mass_flux = DCMPLX(0.D0,0.D0)
+          water_mass_flux = DCMPLX( 0.D0 , 0.D0 )
           
        END IF
        
-       source_term(idx_mix_mass_eqn) = source_term(idx_mix_mass_eqn)            &
+       source_term( idx_mix_mass_eqn ) = source_term( idx_mix_mass_eqn )            &
             + 2.D0 * radius * water_mass_flux * f_eccen_a
        
     END IF
     
     ! --- FIRST PHASE VOLUME FRACTION -------------------------------------------
-    source_term(idx_vol1_eqn) = DCMPLX(0.D0,0.D0)
+    source_term( idx_vol1_eqn ) = DCMPLX( 0.D0 , 0.D0 )
 
     ! --- Mixture Momentum ------------------------------------------------------
     IF ( lateral_degassing ) THEN
 
-       source_term(idx_mix_mom_eqn) = - 2.D0 * q_lat * radius * u_2 * f_eccen_a
+       source_term( idx_mix_mom_eqn ) = - 2.D0 * q_lat * radius * u_2 * f_eccen_a
 
     ELSE
 
-       source_term(idx_mix_mom_eqn) = DCMPLX(0.D0,0.D0)
+       source_term( idx_mix_mom_eqn ) = DCMPLX( 0.D0 , 0.D0 )
 
     END IF
 
     ! --- Relative Velocity -----------------------------------------------------
-    source_term(idx_rel_vel_eqn) = DCMPLX(0.D0,0.D0)
+    source_term( idx_rel_vel_eqn ) = DCMPLX( 0.D0 , 0.D0 )
 
     ! --- MIXTURE ENERGY --------------------------------------------------------
     IF ( isothermal ) THEN
 
-       source_term(idx_mix_engy_eqn) = DCMPLX(0.D0,0.D0)
+       source_term( idx_mix_engy_eqn ) = DCMPLX( 0.D0 , 0.D0 )
 
     ELSE
 
        IF ( lateral_degassing ) THEN
 
-          source_term(idx_mix_engy_eqn) = - 2.D0 * q_lat * radius * f_eccen_a * &
-               ( T * cv_2 + 0.5D0 * u_2*u_2 )
+          source_term( idx_mix_engy_eqn ) = - 2.D0 * q_lat * radius * f_eccen_a * &
+               ( T * cv_2 + 0.5D0 * u_2 * u_2 )
 
        ELSE
 
-          source_term(idx_mix_engy_eqn) = DCMPLX(0.D0,0.D0)
+          source_term( idx_mix_engy_eqn ) = DCMPLX( 0.D0 , 0.D0 )
 
        END IF
 
@@ -1068,7 +1090,7 @@ CONTAINS
              IF ( inst_vaporization ) THEN
 
                 heat_flux = - 2.D0 * radius * f_eccen_a * water_mass_flux * &
-                     ( cv_d(1) * ( T_boiling - T_w ) + cv_2 * ( -T_boiling ) &
+                     ( cv_d(1) * ( T_boiling - T_w ) + cv_2 * ( - T_boiling ) &
                      + lambda_w )
 
              ELSE
@@ -1078,10 +1100,20 @@ CONTAINS
 
              END IF
 
-             source_term(idx_mix_engy_eqn) = source_term(idx_mix_engy_eqn)      &
+             source_term( idx_mix_engy_eqn ) = source_term( idx_mix_engy_eqn )      &
                   + heat_flux
 
           END IF
+
+       END IF
+       
+       IF ( ( zeta_lith .GT. min_z_lithics_influx ) .AND.                            &
+            ( zeta_lith .LT. max_z_lithics_influx ) ) THEN
+       
+          source_term( idx_mix_engy_eqn ) = source_term( idx_mix_engy_eqn )        &
+              + frag_eff * 2.D0 * radius * f_eccen_a * total_lithics_flux * cv_l * T_l /    &
+              ( max_z_lithics_influx - min_z_lithics_influx )
+
 
        END IF
 
@@ -1090,21 +1122,21 @@ CONTAINS
     ! --- DISSOLVED GAS BULK DENSITY --------------------------------------------
 
     ! H2O source due to inlet
-    IF ( ext_water_flag .AND. .NOT.inst_vaporization ) THEN
+    IF ( ext_water_flag .AND. .NOT. inst_vaporization ) THEN
 
-       source_term(idx_dis_gas_eqn_first) = 2.D0 * radius * f_eccen_a           &
+       source_term( idx_dis_gas_eqn_first ) = 2.D0 * radius * f_eccen_a           &
             * water_mass_flux
 
     ELSE
 
-       source_term(idx_dis_gas_eqn_first) = DCMPLX(0.D0,0.D0)
+       source_term( idx_dis_gas_eqn_first ) = DCMPLX( 0.D0 , 0.D0 )
 
     END IF
 
     ! Other gas phases (from 2 to n_gas)
-    DO i = idx_dis_gas_eqn_first+1,idx_dis_gas_eqn_last
+    DO i = idx_dis_gas_eqn_first + 1 , idx_dis_gas_eqn_last
 
-       source_term(i) = DCMPLX(0.D0,0.D0)
+       source_term( i ) = DCMPLX( 0.D0 , 0.D0 )
 
     END DO
 
@@ -1114,8 +1146,8 @@ CONTAINS
 
        IF ( lateral_degassing ) THEN
 
-          source_term(i) = - 2.D0 * q_lat * radius * f_eccen_a *                     &
-             alfa_g_2( 1 + i - idx_ex_gas_eqn_first) * rho_g( 1 + i - idx_ex_gas_eqn_first )   &
+          source_term( i ) = - 2.D0 * q_lat * radius * f_eccen_a *			&
+             alfa_g_2( 1 + i - idx_ex_gas_eqn_first ) * rho_g( 1 + i - idx_ex_gas_eqn_first )	&
              / rho_2
           
        ELSE
@@ -1127,19 +1159,18 @@ CONTAINS
     END DO
 
     ! H2O source due to inlet
-    IF ( ext_water_flag .AND. inst_vaporization ) THEN
+    IF( ext_water_flag .AND. inst_vaporization ) THEN
 
-       source_term(idx_ex_gas_eqn_first) = source_term(idx_ex_gas_eqn_first) + 2.D0 * radius * f_eccen_a  &
+       source_term( idx_ex_gas_eqn_first ) = source_term( idx_ex_gas_eqn_first ) + 2.D0 * radius * f_eccen_a  &
             * water_mass_flux
 
     END IF
-
 
     ! --- CRYSTALS BULK DENSITY -------------------------------------------------
 
     DO i = idx_cry_eqn_first , idx_cry_eqn_last
 
-       source_term(i) = DCMPLX(0.D0,0.D0)
+       source_term(i) = DCMPLX( 0.D0 , 0.D0 )
 
     END DO
 
@@ -1150,6 +1181,18 @@ CONTAINS
           source_term(i) = DCMPLX(0.d0,0.D0)
 
        END DO
+
+    END IF
+
+    IF ( ( zeta_lith .GT. min_z_lithics_influx ) .AND.                            &
+       ( zeta_lith .LT. max_z_lithics_influx ) ) THEN
+
+       source_term( idx_lithics_eqn ) = frag_eff * 2.D0 * total_lithics_flux * radius *      &
+          f_eccen_a / ( max_z_lithics_influx - min_z_lithics_influx )
+
+    ELSE
+       
+       source_term( idx_lithics_eqn ) = DCMPLX( 0.D0 , 0.D0 )
 
     END IF
 
@@ -1169,7 +1212,7 @@ CONTAINS
 
     IMPLICIT NONE
 
-    REAL*8, INTENT(OUT) :: expl_forces_term(n_eqns)  !< explicit forces 
+    REAL*8, INTENT(OUT) :: expl_forces_term( n_eqns )  !< explicit forces 
 
     INTEGER :: i 
 
@@ -1177,61 +1220,63 @@ CONTAINS
 
     idx = 0
 
-    expl_forces_term(1:n_eqns) = 0.D0
+    expl_forces_term( 1 : n_eqns ) = 0.D0
 
     ! --- TOTAL MASS TERM -------------------------------------------------------
-    expl_forces_term(idx_mix_mass_eqn) = 0.D0
+    expl_forces_term( idx_mix_mass_eqn ) = 0.D0
 
     ! --- FIRST PHASE VOLUME FRACTION -------------------------------------------
-    expl_forces_term(idx_vol1_eqn) = 0.D0
+    expl_forces_term( idx_vol1_eqn ) = 0.D0
 
     ! --- Mixture Momentum ------------------------------------------------------
-    expl_forces_term(idx_mix_mom_eqn) = 0.D0
+    expl_forces_term( idx_mix_mom_eqn ) = 0.D0
 
     ! --- Relative Velocity -----------------------------------------------------
-    expl_forces_term(idx_rel_vel_eqn) = 0.D0
+    expl_forces_term( idx_rel_vel_eqn ) = 0.D0
 
     ! --- MIXTURE ENERGY --------------------------------------------------------
     IF ( isothermal ) THEN
 
-       expl_forces_term(idx_mix_engy_eqn) = 0.D0
+       expl_forces_term( idx_mix_engy_eqn ) = 0.D0
 
     ELSE
 
-       expl_forces_term(idx_mix_engy_eqn) = 0.D0
+       expl_forces_term( idx_mix_engy_eqn ) = 0.D0
 
     END IF
 
     ! --- DISSOLVED GAS BULK DENSITY --------------------------------------------
-    DO i = idx_dis_gas_eqn_first,idx_dis_gas_eqn_last
+    DO i = idx_dis_gas_eqn_first , idx_dis_gas_eqn_last
 
-       expl_forces_term(i) = 0.D0
+       expl_forces_term( i ) = 0.D0
 
     END DO
 
     ! --- EXSOLVED GAS MASS FRACTIONS -------------------------------------------
-    DO i = idx_ex_gas_eqn_first,idx_ex_gas_eqn_last
+    DO i = idx_ex_gas_eqn_first , idx_ex_gas_eqn_last
 
-       expl_forces_term(i) = 0.D0
+       expl_forces_term( i ) = 0.D0
 
     END DO
 
     ! --- CRYSTALS BULK DENSITY ------------------------------------------------
-    DO i = idx_cry_eqn_first,idx_cry_eqn_last
+    DO i = idx_cry_eqn_first , idx_cry_eqn_last
 
-       expl_forces_term(i) = 0.D0
+       expl_forces_term( i ) = 0.D0
 
     END DO
 
     IF( method_of_moments_flag ) THEN   
 
-       DO i= idx_components_eqn_first,idx_components_eqn_last
+       DO i= idx_components_eqn_first , idx_components_eqn_last
 
-          expl_forces_term(i) = 0.D0
+          expl_forces_term( i ) = 0.D0
 
        END DO
 
     END IF
+
+    expl_forces_term( idx_lithics_eqn ) = DCMPLX( 0.D0 , 0.D0 )
 
   END SUBROUTINE eval_explicit_forces
 

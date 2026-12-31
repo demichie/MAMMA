@@ -17,20 +17,20 @@ MODULE inpout
   USE parameters, ONLY :  method_of_moments_flag
   
   ! -- Variables for the namelist METHOD_OF_MOMENTS_PARAMETERS
-  USE parameters, ONLY : n_mom, n_components
-  USE constitutive, ONLY : U_m, I_m
-  USE constitutive, ONLY : M0_cry_in, M_nucleus_in, M_nucleus
-  USE constitutive, ONLY : cry_init_solid_solution, cry_current_solid_solution
+  USE parameters, ONLY : n_mom , n_components
+  USE constitutive, ONLY : U_m , I_m
+  USE constitutive, ONLY : M0_cry_in , M_nucleus_in , M_nucleus
+  USE constitutive, ONLY : cry_init_solid_solution , cry_current_solid_solution
 
   ! -- Variables for the namelist TRANSIENT_PARAMETERS
   USE parameters, ONLY : verbose_level
   USE parameters, ONLY : n_cry , n_gas , n_eqns , n_vars , n_nodes
 
   ! -- Variables for the namelist NEWRUN_PARAMETERS
-  USE geometry, ONLY : z0 , zN , radius_fixed, radius_min, radius_max,          &
-                       radius_z, radius_z_sig, radius_model , eccen_fixed,      &
-                       eccen_base, eccen_top, eccen_z_base, eccen_z_top,        &
-                       eccen_axis_b, comp_cells, update_radius
+  USE geometry, ONLY : z0 , zN , radius_fixed , radius_min , radius_max ,       &
+                       radius_z , radius_z_sig , radius_model , eccen_fixed ,   &
+                       eccen_base , eccen_top , eccen_z_base , eccen_z_top ,    &
+                       eccen_axis_b , comp_cells , update_radius
 
   ! -- Variables for the namelist STEADY_BOUNDARY_CONDITIONS
   USE init, ONLY : T_in , p1_in , delta_p_in , p_out , u1_in
@@ -40,8 +40,8 @@ MODULE inpout
 
   ! -- Variables for the namelist EXSOLVED_GAS_PARAMETERS
   USE constitutive, ONLY : rho0_g , cv_g , gamma_g , T0_g ,                     &
-       bar_e_g , visc_2 , perm0, Pc_g, &
-       Tc_g, a_g, b_g, s0_g, gas_law
+       bar_e_g , visc_2 , perm0, Pc_g ,                                         &
+       Tc_g , a_g , b_g , s0_g , gas_law
 
   USE equations, ONLY : alfa2_lat_thr
 
@@ -51,11 +51,18 @@ MODULE inpout
 
   ! -- Variables for the namelist CRYSTALS_PARAMETERS
   USE constitutive, ONLY : rho0_c , C0_c , cv_c , gamma_c , p0_c , T0_c ,       &
-       bar_e_c , bar_p_c , s0_c , beta0 , beta_max, crystallization_model
+       bar_e_c , bar_p_c , s0_c , beta0 , beta_max , crystallization_model
 
   ! -- Variables for the namelist MELT_PARAMETERS
   USE constitutive, ONLY : rho0_m , C0_m , cv_m , gamma_m , p0_m , T0_m ,       &
        bar_e_m , bar_p_m , s0_m
+
+  ! -- Variables for the namelist LITHICS_PARAMETERS
+  USE constitutive, ONLY : rho0_l , C0_l , cv_l , gamma_l , p0_l , T0_l ,       &
+       bar_e_l , bar_p_l , s0_l 
+       
+  USE equations, ONLY :  total_lithics_flux , min_z_lithics_influx ,            &
+       max_z_lithics_influx , T_l
 
   ! -- Variables for the namelist VISCOSITY_PARAMETERS
   USE constitutive, ONLY : visc_melt_model , bubbles_model , theta_model ,      &
@@ -65,7 +72,7 @@ MODULE inpout
   USE equations, ONLY : isothermal , fixed_temp
 
   ! -- Variables for the namelist FRAGMENTATION_PARAMETERS
-  USE constitutive, ONLY : fragmentation_model , frag_thr
+  USE constitutive, ONLY : fragmentation_model , frag_thr , g_inf , frag_sr_thr
 
   ! -- Variables for the namelist EXTERNAL_WATER_PARAMETERS
   USE equations, ONLY : total_water_influx , min_z_influx , delta_z_influx ,    &
@@ -75,16 +82,16 @@ MODULE inpout
   USE constitutive, ONLY : grav
 
   ! -- Variables for the namelist COUNTRY_ROCK_PARAMETERS
-  USE constitutive, ONLY : rho_cr, k_cr, log10_k_cr
+  USE constitutive, ONLY : rho_cr , k_cr , log10_k_cr
 
   ! -- Variables for the namelist RELAXATION_PARAMETERS
-  USE constitutive, ONLY : drag_funct_model , drag_funct_coeff , p_relax_model ,&
-       tau_p_coeff , tau_c , tau_d
+  USE constitutive, ONLY : drag_funct_model , drag_funct_coeff ,                &
+       p_relax_model , tau_p_coeff , tau_c , tau_d
 
   ! -- Variables for the namelist FORCHHEIMER_PARAMETERS
   USE constitutive, ONLY : bubble_number_density , tortuosity_factor ,          &
-       throat_bubble_ratio , friction_coefficient , C_D , r_a, xa, xb, xc,      &
-       log10_bubble_number_density 
+       throat_bubble_ratio , friction_coefficient , C_D , r_a, xa , xb , xc ,   &
+       log10_bubble_number_density
 
   !  USE parameters, ONLY : atmospheric_pressure, chocked_flow
 
@@ -93,14 +100,14 @@ MODULE inpout
 
   IMPLICIT NONE
 
-  CHARACTER(LEN=50) :: run_name           !< Name of the run
-  CHARACTER(LEN=50) :: bak_name           !< Name of the backup file for the parameters
-  CHARACTER(LEN=50) :: input_file         !< Name of the file with the run parameters
-  CHARACTER(LEN=50) :: output_q_file      !< Name of the output files
-  CHARACTER(LEN=50) :: output_p_file      !< Name of the output files
-  CHARACTER(LEN=50) :: steady_p_file      !< Name of the steady output file 
-  CHARACTER(LEN=50) :: steady_q_file      !< Name of the steady output file 
-  CHARACTER(LEN=50) :: exit_file          !< Name of the steady output file 
+  CHARACTER( LEN = 50 ) :: run_name           !< Name of the run
+  CHARACTER( LEN = 50 ) :: bak_name           !< Name of the backup file for the parameters
+  CHARACTER( LEN = 50 ) :: input_file         !< Name of the file with the run parameters
+  CHARACTER( LEN = 50 ) :: output_q_file      !< Name of the output files
+  CHARACTER( LEN = 50 ) :: output_p_file      !< Name of the output files
+  CHARACTER( LEN = 50 ) :: steady_p_file      !< Name of the steady output file 
+  CHARACTER( LEN = 50 ) :: steady_q_file      !< Name of the steady output file 
+  CHARACTER( LEN = 50 ) :: exit_file          !< Name of the steady output file 
 
   INTEGER, PARAMETER :: input_unit = 7            !< Input data unit
   INTEGER, PARAMETER :: backup_unit = 8           !< Backup input data unit
@@ -144,12 +151,17 @@ MODULE inpout
   NAMELIST / melt_parameters / rho0_m , C0_m , cv_m , gamma_m , p0_m ,          &
        bar_e_m , s0_m
 
+  NAMELIST / lithics_parameters / rho0_l , C0_l , cv_l , gamma_l , p0_l ,	  &
+       bar_e_l , s0_l , total_lithics_flux , min_z_lithics_influx ,             &
+       max_z_lithics_influx , T_l
+
   NAMELIST / viscosity_parameters / visc_melt_model , bubbles_model ,           &
        theta_model , theta_fixed
 
   NAMELIST / temperature_parameters / isothermal , fixed_temp
 
-  NAMELIST / fragmentation_parameters / fragmentation_model , frag_thr
+  NAMELIST / fragmentation_parameters / fragmentation_model , frag_thr ,	&
+       g_inf , frag_sr_thr
 
   NAMELIST / external_water_parameters / total_water_influx ,                   &
        min_z_influx , delta_z_influx , T_w , inst_vaporization , aquifer_type
@@ -158,8 +170,9 @@ MODULE inpout
 
   NAMELIST / country_rock_parameters / rho_cr , log10_k_cr
  
-  NAMELIST / relaxation_parameters / drag_funct_model , log10_drag_funct_coeff ,&
-       p_relax_model , log10_tau_p_coeff, log10_tau_c , log10_tau_d
+  NAMELIST / relaxation_parameters / drag_funct_model ,                         &
+       log10_drag_funct_coeff , p_relax_model , log10_tau_p_coeff ,             &
+       log10_tau_c , log10_tau_d 
 
   NAMELIST / bubbles_parameters / bubble_number_density
 
@@ -167,10 +180,10 @@ MODULE inpout
        tortuosity_factor , throat_bubble_ratio , friction_coefficient , C_D ,   &
        r_a
 
-  NAMELIST / permeability_parameters / xa, xb, xc
+  NAMELIST / permeability_parameters / xa , xb , xc
   
-  NAMELIST / method_of_moments_parameters / n_mom, n_components, U_m , I_m ,    &
-       M0_cry_in, M_nucleus_in , cry_init_solid_solution
+  NAMELIST / method_of_moments_parameters / n_mom , n_components , U_m , I_m ,  &
+       M0_cry_in , M_nucleus_in , cry_init_solid_solution
 
 CONTAINS
 
@@ -188,7 +201,7 @@ CONTAINS
   SUBROUTINE init_param
 
     ! external subroutines
-    USE constitutive, ONLY : allocate_phases_parameters
+    USE constitutive , ONLY : allocate_phases_parameters
     
     IMPLICIT none
 
@@ -202,20 +215,19 @@ CONTAINS
 
     !  Variables for the namelist DISSOLVED_GAS_PARAMETERS
     REAL*8 :: rho0_d_init, C0_d_init , cv_d_init , gamma_d_init , p0_d_init , &
-         bar_e_d_init , s0_d_init , solub_init ,   &
-         solub_exp_init
+         bar_e_d_init , s0_d_init , solub_init , solub_exp_init
 
     !  Variables for the namelist CRYSTALS_PARAMETERS
-    REAL*8 :: rho0_c_init , C0_c_init , cv_c_init , gamma_c_init , p0_c_init ,&
-         bar_e_c_init , s0_c_init , beta0_init ,   &
+    REAL*8 :: rho0_c_init , C0_c_init , cv_c_init , gamma_c_init ,            &
+         p0_c_init , bar_e_c_init , s0_c_init , beta0_init ,                  &
          beta_max_init
 
     REAL*8 :: log10_tau_c_init , log10_tau_d_init
 
     REAL*8 :: x_ex_dis_in_init, xa, xb, xc
 
-    REAL*8 :: Pc_g_init , Tc_g_init , cv_g_init , gamma_g_init , rho0_g_init ,&
-         T0_g_init , bar_e_g_init, s0_g_init
+    REAL*8 :: Pc_g_init , Tc_g_init , cv_g_init , gamma_g_init ,              &
+         rho0_g_init , T0_g_init , bar_e_g_init, s0_g_init
 
     CHARACTER*20 :: gas_law_init 
 
@@ -318,13 +330,25 @@ CONTAINS
     beta_max_init = 0.6D0
     crystallization_model = 'Vitturi2010'
 
-    ! MELT_PARAMETERS
+    ! melt parameters
     rho0_M = 2300.0000000000000  
     c0_m = 2000.0000000000000    
     cv_m = 1200.0000000000000    
     gamma_m = 2.3    
     p0_m = 100000000.00000000  
     s0_m = 0.0000000000000000  
+
+    ! lithic parameters
+    rho0_l = 2300.0000000000000  
+    c0_l = 2000.0000000000000    
+    cv_l = 1200.0000000000000    
+    gamma_l = 2.3    
+    p0_l = 100000000.00000000  
+    s0_l = 0.0000000000000000
+    total_lithics_flux = 0.0000000000000000
+    min_z_lithics_influx = 1000.0000000000000000
+    max_z_lithics_influx = 2000.0000000000000000
+    T_l = 300.0
 
     ! Inizialization of the Variables for the namelist viscosity_parameters
     visc_melt_model = 'Hess_and_Dingwell1996'
@@ -339,9 +363,9 @@ CONTAINS
     ! Inizialization of the Variables for the namelist fragmentation_parameters
     fragmentation_model = 1
     frag_thr = 0.60D+0
-    !tau_frag_coeff = 1.D0
-    !tau_frag_exp = 5.0D0
-
+    g_inf = 3.00D+10
+    frag_sr_thr = 0.01
+    
     ! Inizialization of the Variables for the namelist external_water_parameters 
     total_water_influx = 0.D0
     min_z_influx = 0.D0
@@ -470,6 +494,18 @@ CONTAINS
        BAR_E_M = 0.0000000000000000     
        S0_M = 0.0000000000000000
 
+       ! LITHICS_PARAMETERS
+       RHO0_L = 2500.0000000000000     
+       C0_L = 1366.2740410693600     
+       CV_L = 707.00000000000000     
+       GAMMA_L = 2.0899999999999999     
+       P0_L = 140000000.00000000     
+       BAR_E_L = 0.0000000000000000     
+       S0_L = 0.0000000000000000
+       TOTAL_LITHICS_FLUX = 0.0000000000000000
+       MIN_Z_LITHICS_INFLUX = 1000.0000000000000000
+       MAX_Z_LITHICS_INFLUX = 2000.0000000000000000
+
        !-- Inizialization of the Variables for the namelist viscosity_parameters
        visc_melt_model = 'Hess_and_Dingwell1996'
        bubbles_model = 'none'
@@ -490,8 +526,8 @@ CONTAINS
        
        !-- Initialization of the variables for the namelist relaxation_parameters
        ! ------- READ relaxation_parameters NAMELIST -------------------------------
-       ALLOCATE( log10_tau_d(n_gas) )
-       ALLOCATE( log10_tau_c(n_cry) )
+       ALLOCATE( log10_tau_d( n_gas ) )
+       ALLOCATE( log10_tau_c( n_cry ) )
 
        drag_funct_model = 'forchheimer'
        log10_drag_funct_coeff = 0.0D0
@@ -525,6 +561,8 @@ CONTAINS
        WRITE(input_unit, crystals_parameters )
 
        WRITE(input_unit, melt_parameters )
+       
+       WRITE(input_unit, lithics_parameters )
 
        WRITE(input_unit, viscosity_parameters )
 
@@ -725,7 +763,7 @@ CONTAINS
     
     IF ( method_of_moments_flag ) THEN
 
-       n_vars = 5 + 2 * n_gas + 2 * n_cry * n_mom + n_components
+       n_vars = 6 + 2 * n_gas + 2 * n_cry * n_mom + n_components
 
        DO i = 1, n_cry
 
@@ -733,11 +771,11 @@ CONTAINS
 
        END DO
 
-       n_nodes = NINT(0.5D0 * n_mom)
+       n_nodes = NINT( 0.5D0 * n_mom )
 
     ELSE
 
-       n_vars = 5 + 2 * n_gas + n_cry
+       n_vars = 6 + 2 * n_gas + n_cry
 
     END IF
        
@@ -861,6 +899,17 @@ CONTAINS
 
     IF ( (.NOT. (crystallization_model .EQ. 'Vitturi2010' )) .AND. (.NOT.       &
        method_of_moments_flag) .AND. (.NOT. (crystallization_model .EQ. 'None' )) &
+	  .AND. (.NOT. (crystallization_model .EQ. 'Kolumbo_Andesite' )) &
+	  .AND. (.NOT. (crystallization_model .EQ. 'Paricutin' )) &
+	  .AND. (.NOT. (crystallization_model .EQ. 'LasNieblas' )) &
+	  .AND. (.NOT. (crystallization_model .EQ. 'Espejos' )) &
+	  .AND. (.NOT. (crystallization_model .EQ. 'Quizapu_1932' )) &
+	  .AND. (.NOT. (crystallization_model .EQ. 'Quizapu_1846' )) &
+	  .AND. (.NOT. (crystallization_model .EQ. 'Lascar_PomezBlanca' )) &
+	  .AND. (.NOT. (crystallization_model .EQ. 'Tiramisu_2026' )) &
+	  .AND. (.NOT. (crystallization_model .EQ. 'RDSP' )) &
+	  .AND. (.NOT. (crystallization_model .EQ. 'RDCN' )) &
+	  .AND. (.NOT. (crystallization_model .EQ. 'Mas-22' )) &
 	  .AND. (.NOT. (crystallization_model .EQ. 'Cotopaxi_1877' )) &
 	  .AND. (.NOT. (crystallization_model .EQ. 'Cotopaxi_MB' )) &
 	  .AND. (.NOT. (crystallization_model .EQ. 'Cotopaxi_MT' )) &
@@ -872,11 +921,22 @@ CONTAINS
        WRITE(*,*) 'Please choose between:'
        WRITE(*,*) ''
        WRITE(*,*) 'Vitturi2010'
+       WRITE(*,*) 'Paricutin'
+       WRITE(*,*) 'Kolumbo_Andesite'
+       WRITE(*,*) 'LasNieblas'
+       WRITE(*,*) 'Espejos'
+       WRITE(*,*) 'RDSP'
+       WRITE(*,*) 'RDCN'
+       WRITE(*,*) 'Tiramisu_2026'
        WRITE(*,*) 'Cotopaxi_1877'
        WRITE(*,*) 'Cotopaxi_MB'
        WRITE(*,*) 'Cotopaxi_MT'
        WRITE(*,*) 'Cotopaxi_L3'
        WRITE(*,*) 'Cotopaxi_L5'
+       WRITE(*,*) 'Quizapu_1932'
+       WRITE(*,*) 'Quizapu_1846'
+       WRITE(*,*) 'Lascar_PomezBlanca'
+       WRITE(*,*) 'Mas-22'
        WRITE(*,*) 'None'
        WRITE(*,*) ''
 
@@ -903,6 +963,26 @@ CONTAINS
     T0_m = C0_m **2.D0 / ( cv_m * gamma_m * ( gamma_m - 1.D0 ) )
 
     bar_p_m = ( rho0_m * C0_m ** 2.d0 - gamma_m * p0_m ) / gamma_m
+
+    ! ------- READ lithics_parameters NAMELIST -------------------------------------
+    READ( input_unit , lithics_parameters , IOSTAT = ios )
+
+    IF ( ios .NE. 0 ) THEN
+       
+       WRITE(*,*) 'IOSTAT=',ios
+       WRITE(*,*) 'ERROR: problem with namelist LITHICS_PARAMETERS'
+       WRITE(*,*) 'Please check the input file'
+       STOP
+       
+    ELSE
+       
+       REWIND( input_unit )
+       
+    END IF
+
+    T0_l = C0_l ** 2.D0 / ( cv_l * gamma_l * ( gamma_l - 1.D0 ) )
+
+    bar_p_l = ( rho0_l * C0_l ** 2.d0 - gamma_l * p0_l ) / gamma_l
 
     ! ------- READ viscosity_parameters NAMELIST --------------------------------
     READ(input_unit, viscosity_parameters , IOSTAT = ios )
@@ -1030,12 +1110,12 @@ CONTAINS
 
     IF ( .NOT.check_model ) THEN
 
-       WRITE(*,*) 'Wrong bubbles_model chosen.'
-       WRITE(*,*) 'Please choose between:'
+       WRITE( * , * ) 'Wrong bubbles_model chosen.'
+       WRITE( * , * ) 'Please choose between:'
        
-       DO i=1,n_bubble_models
+       DO i = 1 , n_bubble_models
           
-          WRITE(*,*) available_bubble_models(i)
+          WRITE( * , * ) available_bubble_models( i )
 
        END DO
 
@@ -1044,18 +1124,18 @@ CONTAINS
     END IF
 
     ! ------- READ temperature_parameters NAMELIST ------------------------------
-    READ(input_unit, temperature_parameters , IOSTAT = ios )
+    READ( input_unit , temperature_parameters , IOSTAT = ios )
 
     IF ( ios .NE. 0 ) THEN
        
-       WRITE(*,*) 'IOSTAT=',ios
-       WRITE(*,*) 'ERROR: problem with namelist TEMPERATURE_PARAMETERS'
-       WRITE(*,*) 'Please check the input file'
+       WRITE( * , * ) 'IOSTAT=',ios
+       WRITE( * , * ) 'ERROR: problem with namelist TEMPERATURE_PARAMETERS'
+       WRITE( * , * ) 'Please check the input file'
        STOP
        
     ELSE
        
-       REWIND(input_unit)
+       REWIND( input_unit )
        
     END IF
     
@@ -1068,29 +1148,30 @@ CONTAINS
     IF ( explosive_flag ) THEN
     
        ! ------- READ fragmentation_parameters NAMELIST ----------------------------
-       READ(input_unit, fragmentation_parameters , IOSTAT = ios )
+       READ( input_unit , fragmentation_parameters , IOSTAT = ios )
        
        IF ( ios .NE. 0 ) THEN
           
-          WRITE(*,*) 'IOSTAT=',ios
-          WRITE(*,*) 'ERROR: problem with namelist FRAGMENTATION_PARAMETERS'
-          WRITE(*,*) 'Please check the input file'
+          WRITE( * , * ) 'IOSTAT=',ios
+          WRITE( * , * ) 'ERROR: problem with namelist FRAGMENTATION_PARAMETERS'
+          WRITE( * , * ) 'Please check the input file'
           STOP
           
        ELSE
           
-          REWIND(input_unit)
+          REWIND( input_unit )
           
        END IF
        
-       IF (fragmentation_model .NE. 1 ) THEN
+       IF ( ( fragmentation_model .NE. 1 ) .AND. ( fragmentation_model .NE. 3 ) ) THEN
           
-          WRITE(*,*) ''
-          WRITE(*,*) 'Wrong fragmentation model chosen.'
-          WRITE(*,*) 'Please choose between:'
-          WRITE(*,*) ''
-          WRITE(*,*) '1 (Volume_Fraction)'
-          WRITE(*,*) ''
+          WRITE( * , * ) ''
+          WRITE( * , * ) 'Wrong fragmentation model chosen.'
+          WRITE( * , * ) 'Please choose between:'
+          WRITE( * , * ) ''
+          WRITE( * , * ) '1 (Volume Fraction)'
+          WRITE( * , * ) '3 (Strain Rate)'
+          WRITE( * , * ) ''
           
           CALL ABORT
           
@@ -1105,29 +1186,29 @@ CONTAINS
        
        IF ( ios .NE. 0 ) THEN
           
-          WRITE(*,*) 'IOSTAT=',ios
-          WRITE(*,*) 'ERROR: problem with namelist EXTERNAL_WATER_PARAMETERS'
-          WRITE(*,*) 'Please check the input file'
+          WRITE( * , * ) 'IOSTAT=',ios
+          WRITE( * , * ) 'ERROR: problem with namelist EXTERNAL_WATER_PARAMETERS'
+          WRITE( * , * ) 'Please check the input file'
           STOP
           
        ELSE
           
-          REWIND(input_unit)
+          REWIND( input_unit )
           
        END IF
        
-       IF (ext_water_flag) THEN
+       IF ( ext_water_flag ) THEN
           
-          IF ( (.NOT. (aquifer_type .EQ. 'confined' ) ) .AND.                & 
-               (.NOT. (aquifer_type .EQ. 'unconfined' ) ) ) THEN
+          IF ( ( .NOT. ( aquifer_type .EQ. 'confined' ) ) .AND.                & 
+               ( .NOT. ( aquifer_type .EQ. 'unconfined' ) ) ) THEN
              
-             WRITE(*,*) ''
-             WRITE(*,*) 'Wrong aquifer type chosen.'
-             WRITE(*,*) 'Please choose between:'
-             WRITE(*,*) ''
-             WRITE(*,*) 'confined'
-             WRITE(*,*) 'unconfined'
-             WRITE(*,*) ''
+             WRITE( * , * ) ''
+             WRITE( * , * ) 'Wrong aquifer type chosen.'
+             WRITE( * , * ) 'Please choose between:'
+             WRITE( * , * ) ''
+             WRITE( * , * ) 'confined'
+             WRITE( * , * ) 'unconfined'
+             WRITE( * , * ) ''
              
              CALL ABORT
              
@@ -1138,36 +1219,36 @@ CONTAINS
     END IF
        
     ! ------- READ source_parameters NAMELIST -----------------------------------
-    READ(input_unit, source_parameters , IOSTAT = ios )
+    READ( input_unit , source_parameters , IOSTAT = ios )
 
     IF ( ios .NE. 0 ) THEN
        
-       WRITE(*,*) 'IOSTAT=',ios
-       WRITE(*,*) 'ERROR: problem with namelist SOURCE_PARAMETERS'
-       WRITE(*,*) 'Please check the input file'
+       WRITE( * , * ) 'IOSTAT=' , ios
+       WRITE( * , * ) 'ERROR: problem with namelist SOURCE_PARAMETERS'
+       WRITE( * , * ) 'Please check the input file'
        STOP
        
     ELSE
        
-       REWIND(input_unit)
+       REWIND( input_unit )
        
     END IF
 
     IF ( ext_water_flag .OR. lateral_degassing_flag ) THEN
 
        ! ------- READ country_rock_parameters NAMELIST -----------------------------
-       READ(input_unit, country_rock_parameters , IOSTAT = ios )
+       READ( input_unit , country_rock_parameters , IOSTAT = ios )
        
        IF ( ios .NE. 0 ) THEN
           
-          WRITE(*,*) 'IOSTAT=',ios
-          WRITE(*,*) 'ERROR: problem with namelist COUNTRY_ROCK_PARAMETERS'
-          WRITE(*,*) 'Please check the input file'
+          WRITE( * , * ) 'IOSTAT=' , ios
+          WRITE( * , * ) 'ERROR: problem with namelist COUNTRY_ROCK_PARAMETERS'
+          WRITE( * , * ) 'Please check the input file'
           STOP
           
        ELSE
           
-          REWIND(input_unit)
+          REWIND( input_unit )
           
        END IF
        
@@ -1176,21 +1257,21 @@ CONTAINS
     END IF
        
     ! ------- READ relaxation_parameters NAMELIST -------------------------------
-    ALLOCATE( log10_tau_d(n_gas) )
-    ALLOCATE( log10_tau_c(n_cry) )
+    ALLOCATE( log10_tau_d( n_gas ) )
+    ALLOCATE( log10_tau_c( n_cry ) )
 
-    READ(input_unit, relaxation_parameters , IOSTAT = ios )
+    READ( input_unit , relaxation_parameters , IOSTAT = ios )
 
     IF ( ios .NE. 0 ) THEN
        
-       WRITE(*,*) 'IOSTAT=',ios
-       WRITE(*,*) 'ERROR: problem with namelist RELAXATION_PARAMETERS'
-       WRITE(*,*) 'Please check the input file'
+       WRITE( * , * ) 'IOSTAT=' , ios
+       WRITE( * , * ) 'ERROR: problem with namelist RELAXATION_PARAMETERS'
+       WRITE( * , * ) 'Please check the input file'
        STOP
        
     ELSE
        
-       REWIND(input_unit)
+       REWIND( input_unit )
        
     END IF
 
@@ -1204,15 +1285,15 @@ CONTAINS
 
     tau_p_coeff = 10.D0 ** log10_tau_p_coeff
 
-    tau_d(1:n_gas) = 10.D0 ** log10_tau_d(1:n_gas)
+    tau_d( 1 : n_gas ) = 10.D0 ** log10_tau_d( 1 : n_gas )
 
-    tau_c(1:n_cry) = 10.D0 ** log10_tau_c(1:n_cry)
+    tau_c( 1 : n_cry ) = 10.D0 ** log10_tau_c( 1 : n_cry )
 
     check_model = .FALSE.
 
-    DO i=1,n_drag_models
+    DO i = 1 , n_drag_models
 
-       IF ( TRIM(drag_funct_model) .EQ. TRIM(available_drag_models(i)) ) THEN
+       IF ( TRIM( drag_funct_model ) .EQ. TRIM( available_drag_models( i ) ) ) THEN
           
           check_model = .TRUE.
 
@@ -1222,12 +1303,12 @@ CONTAINS
 
     IF ( .NOT.check_model ) THEN
 
-       WRITE(*,*) 'Wrong drag_funct_model chosen.'
-       WRITE(*,*) 'Please choose between:'
+       WRITE( * , * ) 'Wrong drag_funct_model chosen.'
+       WRITE( * , * ) 'Please choose between:'
        
-       DO i=1,n_drag_models
+       DO i = 1 , n_drag_models
           
-          WRITE(*,*) available_drag_models(i)
+          WRITE( * , * ) available_drag_models( i )
 
        END DO
 
@@ -1239,37 +1320,37 @@ CONTAINS
          ( drag_funct_model .EQ. 'Klug_and_Cashman' ) .OR.                      &
          ( drag_funct_model .EQ. 'drag' ) ) THEN
        
-       READ(input_unit, bubbles_parameters , IOSTAT = ios )
+       READ( input_unit, bubbles_parameters , IOSTAT = ios )
 
        IF ( ios .NE. 0 ) THEN
           
-          WRITE(*,*) 'IOSTAT=',ios
-          WRITE(*,*) 'ERROR: problem with namelist BUBBLES_PARAMETERS'
-          WRITE(*,*) 'Please check the input file'
+          WRITE( * , * ) 'IOSTAT=',ios
+          WRITE( * , * ) 'ERROR: problem with namelist BUBBLES_PARAMETERS'
+          WRITE( * , * ) 'Please check the input file'
           STOP
           
        ELSE
           
-          REWIND(input_unit)
+          REWIND( input_unit )
           
        END IF
               
     ELSEIF ( ( drag_funct_model .EQ. 'darcy' ) .OR.                             & 
          ( drag_funct_model .EQ. 'forchheimer') .OR.                            & 
-         ( drag_funct_model .EQ. 'forchheimer_wt')) THEN
+         ( drag_funct_model .EQ. 'forchheimer_wt') ) THEN
        
-       READ(input_unit, forchheimer_parameters , IOSTAT = ios )
+       READ( input_unit , forchheimer_parameters , IOSTAT = ios )
 
        IF ( ios .NE. 0 ) THEN
           
-          WRITE(*,*) 'IOSTAT=',ios
-          WRITE(*,*) 'ERROR: problem with namelist FORCHHEIMER_PARAMETERS'
-          WRITE(*,*) 'Please check the input file'
+          WRITE( * , * ) 'IOSTAT=',ios
+          WRITE( * , * ) 'ERROR: problem with namelist FORCHHEIMER_PARAMETERS'
+          WRITE( * , * ) 'Please check the input file'
           STOP
           
        ELSE
        
-          REWIND(input_unit)
+          REWIND( input_unit )
           
        END IF
               
@@ -1323,6 +1404,8 @@ CONTAINS
     WRITE(backup_unit, crystals_parameters )
 
     WRITE(backup_unit, melt_parameters )
+
+    WRITE( backup_unit , lithics_parameters )
 
     WRITE(backup_unit, viscosity_parameters )
 
@@ -1425,7 +1508,7 @@ CONTAINS
 
     REAL*8 :: C_mix, mach, mix_velocity
 
-    REAL*8 :: rho1, rho2(n_gas), rho_mix
+    REAL*8 :: rho1, rho2( n_gas ), rho_mix
 
     REAL*8 :: gasTotVolFrac
 
@@ -1437,23 +1520,25 @@ CONTAINS
 
        steady_p_file = TRIM(run_name)//'_p.std'
 
-       OPEN(steady_p_output_unit,FILE=steady_p_file,STATUS='UNKNOWN')
+       OPEN( steady_p_output_unit , FILE = steady_p_file , STATUS='UNKNOWN' )
 
-       OPEN(steady_q_output_unit,FILE='test.out',STATUS='UNKNOWN')
+       OPEN( steady_q_output_unit , FILE='test.out' , STATUS='UNKNOWN' )
 
     END IF
 
-    DO i = 1,n_vars
+    DO i = 1 , n_vars
 
-       IF ( ABS(qp(i)) .LT. 1D-50 ) THEN
-          qp(i) = 0.D0
+       IF ( ABS( qp( i ) ) .LT. 1D-50 ) THEN
+       
+          qp( i ) = 0.D0
+          
        END IF
 
     END DO
 
     DO i = 1, 1 + n_cry + n_gas + n_gas + 4 + n_cry
 
-       IF ( ABS(qp2(i)) .LT. 1D-50 ) THEN
+       IF ( ABS( qp2( i ) ) .LT. 1D-50 ) THEN
 
           qp2(i) = 0.D0
 
@@ -1462,8 +1547,8 @@ CONTAINS
     END DO
 
     WRITE(steady_p_output_unit, *) (zeta)
-    WRITE(steady_p_output_unit, 1006) (qp(i), i=1,n_vars)
-    WRITE(steady_p_output_unit, 1006) (qp2(i), i=1,1+n_cry+n_gas+n_gas+4+n_cry)
+    WRITE(steady_p_output_unit, 1006) ( qp( i ), i = 1 , n_vars)
+    WRITE(steady_p_output_unit, 1006) ( qp2( i ), i = 1 , 1 + n_cry + n_gas + n_gas + 4 + n_cry )
     WRITE(steady_p_output_unit, *) radius
 
 1006 FORMAT(4e20.12) 
@@ -1492,46 +1577,47 @@ CONTAINS
 
        gasTotVolFrac = 0.0
 
-       DO j=1,n_gas
+       DO j = 1 , n_gas
 
-          rho2(j) = qp2(1+j)
+          rho2( j ) = qp2( 1 + j )
+          
           gasTotVolFrac = gasTotVolFrac + qp(j)
 
        END DO
 
        rho_mix = (1.0D0 - gasTotVolFrac) * rho1
 
-       DO j=1,n_gas
+       DO j = 1 , n_gas
 
           rho_mix = rho_mix + qp(j) * rho2(j)
 
        END DO
 
-       mix_velocity = (1.0D0 - gasTotVolFrac) * rho1 / rho_mix * qp(idx_u1)
+       mix_velocity = ( 1.0D0 - gasTotVolFrac ) * rho1 / rho_mix * qp( idx_u1 )
 
        DO j=1,n_gas
 
-          mix_velocity = mix_velocity + qp(j) * rho2(j) / rho_mix * qp(idx_u2)
+          mix_velocity = mix_velocity + qp( j ) * rho2( j ) / rho_mix * qp( idx_u2 )
 
        END DO
 
-       CLOSE(steady_p_output_unit)
-       CLOSE(steady_q_output_unit)
+       CLOSE( steady_p_output_unit )
+       CLOSE( steady_q_output_unit )
 
-       OPEN( dakota_unit,FILE='MAMMA.out',STATUS='UNKNOWN')
+       OPEN( dakota_unit , FILE = 'MAMMA.out' , STATUS = 'UNKNOWN' )
 
-       pi = 4.D0 * ATAN(1.D0)
+       pi = 4.D0 * ATAN( 1.D0 )
 
        WRITE(dakota_unit,*) 'Total Gas volume fraction', gasTotVolFrac
-       WRITE(dakota_unit,*) 'Pressure 1',qp(idx_p1)
-       WRITE(dakota_unit,*) 'Pressure 2',qp(idx_p2)
-       WRITE(dakota_unit,*) 'Liquid/particles velocity',qp(idx_u1)
-       WRITE(dakota_unit,*) 'Gas velocity',qp(idx_u2)
-       WRITE(dakota_unit,*) 'Exit Temperature',qp(idx_T)
-       WRITE(dakota_unit,*) 'Crystals volume fraction',SUM(qp(idx_cry_first:   &
+       WRITE(dakota_unit,*) 'Pressure 1' , qp(idx_p1)
+       WRITE(dakota_unit,*) 'Pressure 2' , qp(idx_p2)
+       WRITE(dakota_unit,*) 'Liquid/particles velocity', qp(idx_u1)
+       WRITE(dakota_unit,*) 'Gas velocity' , qp(idx_u2)
+       WRITE(dakota_unit,*) 'Exit Temperature' , qp(idx_T)
+       WRITE(dakota_unit,*) 'Crystals volume fraction' , SUM(qp(idx_cry_first:   &
             idx_cry_last))
 
-       CALL sound_speeds(C_mix,mach) 
+       CALL sound_speeds(C_mix,mach)
        CALL update_radius(zeta)
 
        WRITE(dakota_unit,*) 'Mach number',mach
@@ -1561,7 +1647,7 @@ CONTAINS
 
        exit_file = TRIM(run_name)//'_exit.std'
 
-       OPEN( exit_unit,FILE=exit_file,STATUS='UNKNOWN')
+       OPEN( exit_unit , FILE=exit_file , STATUS='UNKNOWN' )
 
        WRITE(exit_unit,*) 'Mass_flow_rate',mass_flow_rate
        WRITE(exit_unit,*) 'Gas volume fraction',1.D0-SUM(qp(idx_alfa_first:     &

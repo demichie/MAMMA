@@ -17,60 +17,66 @@ MODULE constitutive
   IMPLICIT none
 
   !--------- Constants for the equations of state -------------------------------
-  REAL*8 :: cv_2         !< exsolved gas specific heat capacity at constant volume
-  REAL*8 :: cv_m         !< melt specific heat capacity at constant volume
+  REAL*8 :: cv_2                  !< exsolved gas specific heat capacity at constant volume
+  REAL*8 :: cv_m                  !< melt specific heat capacity at constant volume
   REAL*8, ALLOCATABLE :: cv_c(:)  !< crystals specific heat capacity at constant volume
   REAL*8, ALLOCATABLE :: cv_d(:)  !< dissolved gas heat capacity at constant volume
   REAL*8, ALLOCATABLE :: cv_g(:)  !< exsolved gas heat capacity at constant volume
+  REAL*8 :: cv_l                  !< lithics heat capacity at constant volume
 
-  !~   REAL*8 :: C0_2        !< exsolved gas sound speed at atmospheric conditions
-  REAL*8 :: C0_m             !< melt sound speed at atmospheric conditions
+  REAL*8 :: C0_m                   !< melt sound speed at atmospheric conditions
   REAL*8, ALLOCATABLE :: C0_c(:)   !< crystals sound speed at atm conditions
   REAL*8, ALLOCATABLE :: C0_d(:)   !< dissolved gas sound speed at atm conditions
   REAL*8, ALLOCATABLE :: C0_g(:)   !< exsolved gas sound speed at atm conditions
-
-  REAL*8 :: gamma_2          !< exsolved gas adiabatic exponent 
-  REAL*8 :: gamma_m          !< melt adiabatic exponent 
+  REAL*8 :: C0_l                   !< lithics sound speed at atm conditions
+  
+  REAL*8 :: gamma_2                   !< exsolved gas adiabatic exponent 
+  REAL*8 :: gamma_m                   !< melt adiabatic exponent 
   REAL*8, ALLOCATABLE :: gamma_c(:)   !< crystals adiabatic exponent 
   REAL*8, ALLOCATABLE :: gamma_d(:)   !< dissolved gas adiabatic exponent 
   REAL*8, ALLOCATABLE :: gamma_g(:)   !< exsolved gas adiabatic exponent 
-
-  REAL*8 :: rho0_2           !< exsolved gas reference density
-  REAL*8 :: rho0_m           !< melt reference density
+  REAL*8 :: gamma_l                   !< lithics gas adiabatic exponent 
+  
+  REAL*8 :: rho0_2                    !< exsolved gas reference density
+  REAL*8 :: rho0_m                    !< melt reference density
   REAL*8, ALLOCATABLE :: rho0_c(:)    !< crystals reference density
   REAL*8, ALLOCATABLE :: rho0_d(:)    !< dissolved gas reference density
   REAL*8, ALLOCATABLE :: rho0_g(:)    !< exsolved gas reference density
+  REAL*8 :: rho0_l                    !< lithics reference density
 
-  REAL*8 :: T0_2            !< exsolved gas reference temperature
-  REAL*8 :: T0_m            !< melt reference temperature
+  REAL*8 :: T0_2                     !< exsolved gas reference temperature
+  REAL*8 :: T0_m                     !< melt reference temperature
   REAL*8, ALLOCATABLE :: T0_c(:)     !< crystals gas reference temperature
   REAL*8, ALLOCATABLE :: T0_d(:)     !< dissolved gas reference temperature
   REAL*8, ALLOCATABLE :: T0_g(:)     !< exsolved gas reference temperature
-
-  !~   REAL*8 :: p0_2       !< exsolved gas reference pressure
-  REAL*8 :: p0_m            !< melt reference pressure
+  REAL*8 :: T0_l                     !< lithics reference temperature
+  
+  REAL*8 :: p0_m                     !< melt reference pressure
   REAL*8, ALLOCATABLE :: p0_c(:)     !< crystals reference pressure
   REAL*8, ALLOCATABLE :: p0_d(:)     !< dissolved gas reference pressure
   REAL*8, ALLOCATABLE :: p0_g(:)     !< exsolved gas reference pressure
+  REAL*8 :: p0_l                     !< lithics reference pressure
 
-  REAL*8 :: bar_e_2         !< exsolved gas formation energy
-  REAL*8 :: bar_e_m         !< melt formation energy
+  REAL*8 :: bar_e_2                  !< exsolved gas formation energy
+  REAL*8 :: bar_e_m                  !< melt formation energy
   REAL*8, ALLOCATABLE :: bar_e_c(:)  !< crystals formation energy
   REAL*8, ALLOCATABLE :: bar_e_d(:)  !< dissolved gas formation energy
   REAL*8, ALLOCATABLE :: bar_e_g(:)  !< exsolved gas formation energy
-
-  REAL*8 :: bar_p_m         !< melt cohesion pressure
+  REAL*8 :: bar_e_l                  !< lithics formation energy
+  
+  REAL*8 :: bar_p_m                  !< melt cohesion pressure
   REAL*8, ALLOCATABLE :: bar_p_c(:)  !< crystals cohesion pressure
   REAL*8, ALLOCATABLE :: bar_p_d(:)  !< dissolved gas cohesion pressure
   REAL*8, ALLOCATABLE :: bar_p_g(:)  !< exsolved gas cohesion pressure
-
-  !~   REAL*8 :: s0_2      !< exsolved gas reference entropy
+  REAL*8 :: bar_p_l                  !< lithics cohesion pressure
+  
   ! The reference entropies are used only for non-isothermal runs
-  REAL*8 :: s0_m           !< melt reference entropy
+  REAL*8 :: s0_m                    !< melt reference entropy
   REAL*8, ALLOCATABLE :: s0_c(:)    !< crystals reference entropy
   REAL*8, ALLOCATABLE :: s0_d(:)    !< dissolved gas reference entropy
   REAL*8, ALLOCATABLE :: s0_g(:)    !< exsolved gas reference entropy
-
+  REAL*8 :: s0_l                    !< lithics reference entropy
+  
   !-----------------------------------------------------------------------------------------!
   REAL*8, ALLOCATABLE :: Pc_g(:)           !< critical gas pressure
   REAL*8, ALLOCATABLE :: Tc_g(:)           !< critical gas temperature
@@ -84,108 +90,99 @@ MODULE constitutive
   CHARACTER*20 :: gas_law
   !----------------------------------------------------------------------------------------!
 
-  COMPLEX*16 :: cv_1       !< dis.gas+melt+crystals specific heat capacity at constant volume
-
+  COMPLEX*16 :: cv_1       !< dis.gas + melt + crystals + lithics specific heat capacity at constant volume
   COMPLEX*16 :: e_mix      !< total internal energy
 
-  COMPLEX*16 :: e_1        !< local specific internal energy of the melt-crystals phase
-  COMPLEX*16 :: e_2        !< local specific internal energy of the exsolved gas
-  COMPLEX*16 :: e_m        !< local specific internal energy of the melt
+  COMPLEX*16 :: e_1                 !< local specific internal energy of the melt-crystals-lithics phase
+  COMPLEX*16 :: e_2                 !< local specific internal energy of the exsolved gas
+  COMPLEX*16 :: e_m                 !< local specific internal energy of the melt
   COMPLEX*16, ALLOCATABLE :: e_c(:) !< local specific internal energy of the crystals
   COMPLEX*16, ALLOCATABLE :: e_d(:) !< local specific internal energy of the dissolved gas
   COMPLEX*16, ALLOCATABLE :: e_g(:) !< local specific internal energy of the exsolved gas
-
-  COMPLEX*16 :: p_1        !< local pressure of the melt-crystals phase
+  COMPLEX*16 :: e_l                 !< local specific internal energy of the lithics
+  
+  COMPLEX*16 :: p_1        !< local pressure of the melt-crystals-lithics phase
   COMPLEX*16 :: p_2        !< local pressure of the exsolved gas
 
   ! Entropy is used only for non-isothermal runs
-  COMPLEX*16 :: s_1        !< local specific entropy of the melt-crystals phase
-  COMPLEX*16 :: s_2        !< local specific entropy of the exsolved gas
-  COMPLEX*16 :: s_m        !< local specific entropy of the melt
+  COMPLEX*16 :: s_1                 !< local specific entropy of the melt-crystals-lithics phase
+  COMPLEX*16 :: s_2                 !< local specific entropy of the exsolved gas
+  COMPLEX*16 :: s_m                 !< local specific entropy of the melt
   COMPLEX*16, ALLOCATABLE :: s_c(:) !< local specific entropy of the crystals
   COMPLEX*16, ALLOCATABLE :: s_d(:) !< local specific entropy of the dissolved gas
   COMPLEX*16, ALLOCATABLE :: s_g(:) !< local specific entropy of the exsolved gas
-
-  COMPLEX*16 :: mu_1       !< free Gibbs energy of the melt-crystals phase
-  COMPLEX*16 :: mu_2       !< free Gibbs energy of the exsolved gas
-  COMPLEX*16 :: mu_m       !< free Gibbs energy of the melt
-  COMPLEX*16, ALLOCATABLE :: mu_c(:)!< free Gibbs energy of the crystals
-  COMPLEX*16, ALLOCATABLE :: mu_d(:)!< free Gibbs energy of the dissolved gas
-  COMPLEX*16, ALLOCATABLE :: mu_g(:)!< free Gibbs energy of the exsolved gas
-
-  COMPLEX*16 :: rho_1         !< dis_gas+melt+crystals phase local density
-  COMPLEX*16 :: rho_2         !< exsolved gas local density
-  COMPLEX*16 :: rho_m         !< melt local density
+  COMPLEX*16 :: s_l                 !< local specific entropy of the lithics
+  
+  COMPLEX*16 :: mu_1                 !< free Gibbs energy of the melt-crystals-lithics phase
+  COMPLEX*16 :: mu_2                 !< free Gibbs energy of the exsolved gas
+  COMPLEX*16 :: mu_m                 !< free Gibbs energy of the melt
+  COMPLEX*16, ALLOCATABLE :: mu_c(:) !< free Gibbs energy of the crystals
+  COMPLEX*16, ALLOCATABLE :: mu_d(:) !< free Gibbs energy of the dissolved gas
+  COMPLEX*16, ALLOCATABLE :: mu_g(:) !< free Gibbs energy of the exsolved gas
+  COMPLEX*16 :: mu_l                 !< free Gibbs energy of the lithics
+  
+  COMPLEX*16 :: rho_1                  !< dis_gas+melt+crystals+lithics phase local density
+  COMPLEX*16 :: rho_2                  !< exsolved gas local density
+  COMPLEX*16 :: rho_m                  !< melt local density
   COMPLEX*16, ALLOCATABLE :: rho_c(:)  !< crystals local density
   COMPLEX*16, ALLOCATABLE :: rho_d(:)  !< dissolved gas local density
   COMPLEX*16, ALLOCATABLE :: rho_g(:)  !< exsolved gas local density
-  COMPLEX*16 :: rho_md        !< dis_gas+melt local density
-
+  COMPLEX*16 :: rho_md                 !< dis_gas + melt local density
+  COMPLEX*16 :: rho_mc                 !< crystals + melt local density
+  COMPLEX*16 :: rho_l                  !< lithics local density
+  
   COMPLEX*16, ALLOCATABLE :: rhoB_c(:)     !< crystals bulk density
-  COMPLEX*16 :: rhoB_m     !< melt bulk density
+  COMPLEX*16 :: rhoB_m                     !< melt bulk density
 
-  COMPLEX*16 :: alfa_1     !< dis_gas+melt+crystals phase local volume fraction
-  COMPLEX*16 :: alfa_2     !< total exsolved gas local volume fraction
+  COMPLEX*16 :: alfa_1                     !< dis_gas + melt + crystals + lithics phase local volume fraction
+  COMPLEX*16 :: alfa_2                     !< total exsolved gas local volume fraction
   COMPLEX*16, ALLOCATABLE :: alfa_g(:)     !< exsolved gas phases local volume fraction
 
   COMPLEX*16 :: alfarho_2  !< bulk density of the exsolved gas
 
   COMPLEX*16 :: alfa_m_1                   !< melt volume fraction in phase 1
   COMPLEX*16, ALLOCATABLE :: alfa_d_1(:)   !< dissolved gas volume fractions in phase 1
+  COMPLEX*16, ALLOCATABLE :: alfa_l_1      !< lithics volume fractions in phase 1
   COMPLEX*16, ALLOCATABLE :: alfa_g_2(:)   !< exsolved gas volume fractions in phase 2
 
   COMPLEX*16, ALLOCATABLE :: beta(:)       !< crystal volume fraction in the melt-crystals phase
   COMPLEX*16, ALLOCATABLE :: beta_eq(:)    !< equil. cry. volume fraction in the melt-crystals phase
-
+   
   COMPLEX*16, ALLOCATABLE :: mom_cry(:,:,:)  !< moments of the crystal referred to the melt-crystals phase
-
-  REAL*8, ALLOCATABLE:: growth_mom(:,:,:)   !< moments of growth rate of crystals
-
-  REAL*8, ALLOCATABLE:: T_s(:) !< solidus temperature of crystals
+  REAL*8, ALLOCATABLE:: growth_mom(:,:,:)                 !< moments of growth rate of crystals
+  REAL*8, ALLOCATABLE:: T_s(:)                            !< solidus temperature of crystals
+  REAL*8, ALLOCATABLE:: T_m(:)                            !< liquidus temperature of crystals
+  REAL*8, ALLOCATABLE :: T_u(:)                           !< temp of max growth rate of crystals
+  REAL*8, ALLOCATABLE :: U_m(:)                           !< max growth rate of crystals
+  REAL*8, ALLOCATABLE :: I_m(:)                           !< max nucleation rate of crystals
+  REAL*8, ALLOCATABLE:: T_i(:)                            !< temp of max nucleation rate of crystals
+  REAL*8, ALLOCATABLE :: M0_cry_in(:)                     !< initial mass of phenocryst (conduit bottom)
+  COMPLEX*16, ALLOCATABLE:: M_nucleus(:)                  !< mass of new nucleus
+  REAL*8, ALLOCATABLE:: M_nucleus_in(:)                   !< mass of new nucleus (input)
+  REAL*8, ALLOCATABLE :: cry_init_solid_solution(:,:)     !< initial composition of phenocrysts
+  REAL*8, ALLOCATABLE:: cry_current_solid_solution(:,:)   !< composition of crystallizing minerals
+  COMPLEX*16, ALLOCATABLE :: rhoB_components(:)           !< components bulk density
+  COMPLEX*16, ALLOCATABLE :: sum_rhoB_components(:)       !< sum of components bulk density in the different crystals
   
-  REAL*8, ALLOCATABLE:: T_m(:) !< liquidus temperature of crystals
-
-  REAL*8, ALLOCATABLE :: T_u(:) !< temp of max growth rate of crystals
-  
-  REAL*8, ALLOCATABLE :: U_m(:) !< max growth rate of crystals
-
-  REAL*8, ALLOCATABLE :: I_m(:) !< max nucleation rate of crystals
-
-  REAL*8, ALLOCATABLE:: T_i(:) !< temp of max nucleation rate of crystals
-
-  REAL*8, ALLOCATABLE :: M0_cry_in(:) !< initial mass of phenocryst (conduit bottom)
-  
-  COMPLEX*16, ALLOCATABLE:: M_nucleus(:) !< mass of new nucleus
-
-  REAL*8, ALLOCATABLE:: M_nucleus_in(:) !< mass of new nucleus (input)
-  
-  REAL*8, ALLOCATABLE :: cry_init_solid_solution(:,:) !< initial composition of phenocrysts
-  
-  REAL*8, ALLOCATABLE:: cry_current_solid_solution(:,:) !< composition of crystallizing minerals
-  
-  COMPLEX*16, ALLOCATABLE :: rhoB_components(:)   !< components bulk density
-  
-  COMPLEX*16, ALLOCATABLE :: sum_rhoB_components(:)   !< sum of components bulk density in the different crystals
-  
-  COMPLEX*16 :: u_1        !< melt-crystals phase local velocity
+  COMPLEX*16 :: u_1        !< melt-crystals-lithics phase local velocity
   COMPLEX*16 :: u_2        !< exsolved gas local velocity
 
-  COMPLEX*16 :: x_1           !< melt-crystals phase local mass fraction
-  COMPLEX*16 :: x_2           !< exsolved gas local mass fraction
-  COMPLEX*16, ALLOCATABLE :: x_c(:)    !< crystals mass fraction (with respect to the mixture)
-  COMPLEX*16 :: x_m           !< melt mass fraction (with respect to the mixture)
-  COMPLEX*16, ALLOCATABLE :: x_d(:)    !< dissolved gas mass fraction (with respect to the mixture)
-  COMPlEX*16, ALLOCATABLE :: x_g(:)    !< exsolved gas mass fraction (with respect to the mixture)
-
-  COMPLEX*16, ALLOCATABLE :: x_d_md(:)     !< dissolved gas mass fraction in the melt+dis.gas phase
-  COMPLEX*16, ALLOCATABLE :: x_d_md_eq(:)  !< equil. dis. gas mass fraction in the melt+dis.gas phase
-
-  COMPLEX*16, ALLOCATABLE :: x_c_mc(:)  !< cry. mass fraction in the melt+cry phase
+  COMPLEX*16 :: x_1                        !< melt-crystals-lithics phase local mass fraction
+  COMPLEX*16 :: x_2                        !< exsolved gas local mass fraction
+  COMPLEX*16, ALLOCATABLE :: x_c(:)        !< crystals mass fraction (with respect to the mixture)
+  COMPLEX*16 :: x_m                        !< melt mass fraction (with respect to the mixture)
+  COMPLEX*16, ALLOCATABLE :: x_d(:)        !< dissolved gas mass fraction (with respect to the mixture)
+  COMPlEX*16, ALLOCATABLE :: x_g(:)        !< exsolved gas mass fraction (with respect to the mixture)
+  COMPLEX*16 :: x_l                        !< lithics mass fraction (with respect to the mixture)
+  COMPLEX*16, ALLOCATABLE :: x_d_md(:)     !< dissolved gas mass fraction in the melt + dis.gas phase
+  COMPLEX*16, ALLOCATABLE :: x_d_md_eq(:)  !< equil. dis. gas mass fraction in the melt + dis.gas phase
+  COMPLEX*16, ALLOCATABLE :: x_c_mc(:)     !< cry. mass fraction in the melt+cry phase
 
   COMPLEX*16, ALLOCATABLE :: x_c_1(:)      !< cristal mass fractions in phase 1
-  COMPLEX*16 :: x_m_1             !< melt mass fraction in phase 1
-  COMPLEX*16 :: x_md_1            !< melt+dis.gas mass fraction in phase 1
+  COMPLEX*16 :: x_m_1                      !< melt mass fraction in phase 1
+  COMPLEX*16 :: x_md_1                     !< melt+dis.gas mass fraction in phase 1
   COMPLEX*16, ALLOCATABLE :: x_d_1(:)      !< dissolved gas mass fractions in phase 1
+  COMPLEX*16 :: x_l_1                      !< lithics mass fraction in phase 1
   COMPLEX*16, ALLOCATABLE :: x_g_2(:)      !< exsolved gas mass fractions in phase 2
 
   COMPLEX*16 :: T          !< mixture local temperature
@@ -217,9 +214,9 @@ MODULE constitutive
   COMPLEX*16 :: drag_funct
 
   !> coefficient for the drag function for the relative velocity:\n
-  !> - drag_funct_coeff > 0   => positive drag (finite rate velocity relaxation)
+  !> - drag_funct_coeff > 0                          => positive drag (finite rate velocity relaxation)
   !> - drag_funct_coeff \f$\rightarrow +\infty \f$   => instantaneous relaxation
-  !> - drag_funct_coeff = 0   => no velocity relaxation
+  !> - drag_funct_coeff = 0                          => no velocity relaxation
   !> .
   REAL*8 :: drag_funct_coeff
 
@@ -273,12 +270,20 @@ MODULE constitutive
   REAL*8, ALLOCATABLE :: beta_max(:)
 
   !> Model for the equilibrium crystal volume fraction:\n
-  !> - 'Vitturi2010'    => Eq. 4 of de' Michieli Vitturi et al. 2010;
+  !> - 'Vitturi2010'    => Eq. 4 of de' Michieli Vitturi et al. 2010;ç
+  !> - 'LasNieblas'  => alphaMELTS calibration
+  !> - 'Espejos'  => alphaMELTS calibration
+  !> - 'RDSP'  => alphaMELTS calibration
+  !> - 'RDCN'  => alphaMELTS calibration
+  !> - 'Kolumbo_Andesite'  => alphaMELTS calibration
   !> - 'Cotopaxi_1877'  => alphaMELTS calibration
   !> - 'Cotopaxi_MB'  => alphaMELTS calibration
   !> - 'Cotopaxi_MT'  => alphaMELTS calibration
   !> - 'Cotopaxi_L3'  => alphaMELTS calibration
   !> - 'Cotopaxi_L5'  => alphaMELTS calibration
+  !> - 'Tiramisu_2026'  => alphaMELTS calibration
+  !> - 'Quizapu_1846'  => alphaMELTS calibration
+  !> - 'Mas22'  => alphaMELTS calibration
   !> - 'None'           => Without crystallization
   !> .
   CHARACTER*20 :: crystallization_model
@@ -295,6 +300,12 @@ MODULE constitutive
 
   !> Threshold for the fragmentation
   REAL*8 :: frag_thr
+  
+  !> Shear modulus G_inf
+  REAL*8 :: g_inf
+
+  !> Threshold for the fragmentation based on strain rate
+  REAL*8 :: frag_sr_thr
 
   !> Fragmentation exponent
   REAL*8 :: tau_frag_exp
@@ -316,9 +327,9 @@ MODULE constitutive
   REAL*8, ALLOCATABLE :: tau_d(:)
 
   !> String for exsolution model:\n
-  !> - 'Henry' => Henry's law;
-  !> - 'Polynomial' => Polinomial law;
-  !> - 'Zhang' => Zhang model (Zhang, JVGR '99).
+  !> - 'Henry'          => Henry's law;
+  !> - 'Polynomial'     => Polinomial law;
+  !> - 'Zhang'          => Zhang model (Zhang, JVGR '99).
   !> .
   CHARACTER*20 :: exsol_model
 
@@ -347,6 +358,9 @@ MODULE constitutive
 
   !> melt+crystal viscosity
   COMPLEX*16 :: visc_1
+
+  !> inputs for lithics injection
+  COMPLEX*16 :: lithics_flux
 
   !> relative viscosity due to bubbles
   COMPLEX*16 :: visc_rel_bubbles
@@ -542,7 +556,6 @@ CONTAINS
     ALLOCATE( mu_d(n_gas) )
     ALLOCATE( rho_d(n_gas) )
     ALLOCATE( alfa_d_1(n_gas) )
-
     ALLOCATE( x_d(n_gas) )
     ALLOCATE( x_d_md(n_gas) )
     ALLOCATE( x_d_md_eq(n_gas) )
@@ -550,9 +563,7 @@ CONTAINS
     ALLOCATE( tau_d(n_gas) )
     ALLOCATE( solub(n_gas) )
     ALLOCATE( solub_exp(n_gas) )
-
     ALLOCATE( x_ex_dis_in(n_gas) )
-
     ALLOCATE( cv_g(n_gas) )
     ALLOCATE( C0_g(n_gas) )
     ALLOCATE( gamma_g(n_gas) )
@@ -595,52 +606,59 @@ CONTAINS
     USE complexify 
     IMPLICIT none
 
-    e_c(1:n_cry) = DCMPLX(bar_e_c(1:n_cry),0.D0) + DCMPLX(cv_c(1:n_cry),0.D0)   &
+    e_c(1:n_cry) = DCMPLX(bar_e_c(1:n_cry),0.D0) + DCMPLX(cv_c(1:n_cry),0.D0)	&
          * T + DCMPLX(bar_p_c(1:n_cry),0.D0) / rho_c(1:n_cry)
 
-    e_m = DCMPLX(bar_e_m,0.D0) + DCMPLX(cv_m,0.D0) * T +                        &
+    e_m = DCMPLX(bar_e_m,0.D0) + DCMPLX(cv_m,0.D0) * T +		&
          DCMPLX(bar_p_m,0.D0) / rho_m
 
-    e_d(1:n_gas) = DCMPLX(bar_e_d(1:n_gas),0.D0) + DCMPLX(cv_d(1:n_gas),0.D0)   &
+    e_l = DCMPLX( bar_e_l , 0.D0 ) + DCMPLX( cv_l , 0.D0 ) * T +		&
+         DCMPLX( bar_p_l , 0.D0 ) / rho_l
+
+    e_d(1:n_gas) = DCMPLX(bar_e_d(1:n_gas),0.D0) + DCMPLX(cv_d(1:n_gas),0.D0)	&
          * T + DCMPLX(bar_p_d(1:n_gas),0.D0) / rho_d(1:n_gas)
 
-    e_1 = SUM( x_c_1(1:n_cry) * e_c(1:n_cry) ) + x_m_1 * e_m +                  &
-         SUM( x_d_1(1:n_gas) * e_d(1:n_gas) )
+    e_1 = SUM( x_c_1( 1 : n_cry) * e_c( 1 : n_cry ) ) + x_m_1 * e_m +	&
+         SUM( x_d_1( 1 : n_gas ) * e_d( 1 : n_gas ) ) + x_l_1 * e_l
 
-    e_g(1:n_gas) = DCMPLX(bar_e_g(1:n_gas),0.D0) + DCMPLX(cv_g(1:n_gas),0.D0)   &
+    e_g(1:n_gas) = DCMPLX(bar_e_g(1:n_gas),0.D0) + DCMPLX(cv_g(1:n_gas),0.D0)	&
          * T - DCMPLX(a_g(1:n_gas),0.0) * rho_g(1:n_gas)
 
     e_2 = SUM( x_g_2(1:n_gas) * e_g(1:n_gas) )
 
-    s_c(1:n_cry) = s0_c(1:n_cry) + cv_c(1:n_cry) * log( T / T0_c(1:n_cry) *     &
+    s_c(1:n_cry) = s0_c(1:n_cry) + cv_c(1:n_cry) * log( T / T0_c(1:n_cry) *	&
          ( rho0_c(1:n_cry) / rho_c(1:n_cry) )**( gamma_c(1:n_cry) - 1.D0 ) )
 
     s_m = s0_m + cv_m * log( T / T0_m * ( rho0_m / rho_m )**( gamma_m - 1.D0 ) )
 
-    s_d(1:n_gas) = s0_d(1:n_gas) + cv_d(1:n_gas) * log( T / T0_d(1:n_gas) *     &
+    s_d(1:n_gas) = s0_d(1:n_gas) + cv_d(1:n_gas) * log( T / T0_d(1:n_gas) *	&
          ( rho0_d(1:n_gas) / rho_d(1:n_gas) )**( gamma_d(1:n_gas) - 1.D0 ) )
 
-    s_1 = SUM( x_c_1(1:n_cry) * s_c(1:n_cry) ) + x_m_1 * s_m +                  &
-         SUM( x_d_1(1:n_gas) * s_d(1:n_gas) )
+    s_l = s0_l + cv_l * log( T / T0_l * ( rho0_l / rho_l ) ** ( gamma_l - 1.D0 ) )
 
-    s_g(1:n_gas) = s0_g(1:n_gas) + cv_g(1:n_gas) * log( T / T0_g(1:n_gas) *     &
-         ( ( rho0_g(1:n_gas) / rho_g(1:n_gas) ) * ( DCMPLX(1.D0,0.D0) -         &
+    s_1 = SUM( x_c_1( 1 : n_cry ) * s_c( 1 : n_cry ) ) + x_m_1 * s_m +	&
+         SUM( x_d_1( 1 : n_gas ) * s_d( 1 : n_gas ) ) + x_l_1 * s_l
+
+    s_g(1:n_gas) = s0_g(1:n_gas) + cv_g(1:n_gas) * log( T / T0_g(1:n_gas) *	&
+         ( ( rho0_g(1:n_gas) / rho_g(1:n_gas) ) * ( DCMPLX(1.D0,0.D0) -	&
          b_g(1:n_gas) * rho_g(1:n_gas) ) ) ** ( gamma_g(1:n_gas) - 1.D0 ) )
 
     s_2 = SUM( x_g_2(1:n_gas) * s_g(1:n_gas) )
 
-    mu_m = e_m + p_1/rho_m - T * s_m
+    mu_m = e_m + p_1 / rho_m - T * s_m
 
-    mu_c(1:n_cry) = e_c(1:n_cry) + p_1/rho_c(1:n_cry) - T * s_c(1:n_cry)
+    mu_c( 1 : n_cry ) = e_c( 1 : n_cry ) + p_1 / rho_c( 1 : n_cry ) - T * s_c( 1 : n_cry )
 
-    mu_d(1:n_gas) = e_d(1:n_gas) + p_1/rho_d(1:n_gas) - T * s_d(1:n_gas)
+    mu_d( 1 : n_gas ) = e_d( 1 : n_gas ) + p_1 / rho_d( 1 : n_gas ) - T * s_d( 1 : n_gas )
 
-    mu_1 = SUM( x_c_1(1:n_cry) * mu_c(1:n_cry) ) + x_m_1 * mu_m +               &
-         SUM( x_d_1(1:n_gas) * mu_d(1:n_gas) )
+    mu_l = e_l + p_1 / rho_l - T * s_l
 
-    mu_g(1:n_gas) = e_g(1:n_gas) + p_2/rho_g(1:n_gas) - T * s_g(1:n_gas)
+    mu_1 = SUM( x_c_1( 1 : n_cry ) * mu_c( 1 : n_cry ) ) + x_m_1 * mu_m +	&
+         SUM( x_d_1( 1 : n_gas ) * mu_d( 1 : n_gas ) ) + x_l_1 * mu_l 
 
-    mu_2 = SUM( x_g_2(1:n_gas) * mu_g(1:n_gas) )
+    mu_g( 1 : n_gas ) = e_g( 1 : n_gas ) + p_2 / rho_g( 1 : n_gas ) - T * s_g( 1 : n_gas )
+
+    mu_2 = SUM( x_g_2( 1 : n_gas ) * mu_g( 1 : n_gas ) )
 
     S = x_1 * s_1 + x_2 * s_2
 
@@ -669,50 +687,58 @@ CONTAINS
     REAL*8, INTENT(OUT) :: C_mix , mach
 
     !> Sound speeds of the phases
-    COMPLEX*16 :: C2_c(1:n_cry) , C2_m , C2_d(1:n_gas) , C2_1 , C2_2
-    COMPLEX*16 :: C2_g(1:n_gas)
+    COMPLEX*16 :: C2_c( 1 : n_cry ) , C2_m , C2_d( 1 : n_gas ) , C2_1 , C2_2
+    COMPLEX*16 :: C2_l , C2_g( 1 : n_gas )
 
     !> Compressibilites of the phases
-    COMPLEX*16 :: K_1 , K_2 , K_mix
-    COMPLEX*16 :: K_c(1:n_cry) , K_m , K_d(1:n_gas) , K_g(1:n_gas)
+    COMPLEX*16 :: K_1 , K_2 , K_mix , K_l
+    COMPLEX*16 :: K_c( 1 : n_cry ) , K_m , K_d( 1 : n_gas ) , K_g( 1 : n_gas )
 
     !REAL*8 :: C_mix_Wallis
 
-    C2_c(1:n_cry) = C0_c(1:n_cry)**2.D0 * ( rho_c(1:n_cry) / rho0_c(1:n_cry) )  &
-         ** ( gamma_c(1:n_cry) - DCMPLX(1.0,0.D0) ) * CDEXP( ( s_c(1:n_cry) -   &
+    C2_c(1:n_cry) = C0_c(1:n_cry)**2.D0 * ( rho_c(1:n_cry) / rho0_c(1:n_cry) )    &
+         ** ( gamma_c(1:n_cry) - DCMPLX(1.0,0.D0) ) * CDEXP( ( s_c(1:n_cry) -     &
          s0_c(1:n_cry) ) / cv_c(1:n_cry) )
 
-    C2_m = C0_m**2.D0 * ( rho_m / rho0_m ) **                                   &
-         ( gamma_m - DCMPLX(1.0,0.D0) ) * CDEXP( ( s_m - s0_m ) / cv_m )
+    C2_m = C0_m ** 2.D0 * ( rho_m / rho0_m ) **                                   &
+         ( gamma_m - DCMPLX( 1.0 , 0.D0 ) ) * CDEXP( ( s_m - s0_m ) / cv_m )
 
-    C2_d(1:n_gas) = C0_d(1:n_gas)**2.D0 * ( rho_d(1:n_gas) / rho0_d(1:n_gas) )  &
-         ** ( gamma_d(1:n_gas) - DCMPLX(1.0,0.D0) ) * CDEXP( ( s_d(1:n_gas) -   &
+    C2_d(1:n_gas) = C0_d(1:n_gas)**2.D0 * ( rho_d(1:n_gas) / rho0_d(1:n_gas) )    &
+         ** ( gamma_d(1:n_gas) - DCMPLX(1.0,0.D0) ) * CDEXP( ( s_d(1:n_gas) -     &
          s0_d(1:n_gas) ) / cv_d(1:n_gas) )
 
-    K_c(1:n_cry) = 1.D0 / ( rho_c(1:n_cry) * C2_c(1:n_cry) )
-    K_m = 1.D0 / ( rho_m * C2_m )
-    K_d(1:n_gas) = 1.D0 / ( rho_d(1:n_gas) * C2_d(1:n_gas) )
+    C2_l = C0_l ** 2.D0 * ( rho_l / rho0_l ) **                                   &
+         ( gamma_l - DCMPLX( 1.0 , 0.D0 ) ) * CDEXP( ( s_l - s0_l ) / cv_l )
 
-    K_1 = alfa_m_1*K_m + SUM( beta(1:n_cry)*K_c(1:n_cry) )                      &
-         + SUM( alfa_d_1(1:n_gas) * K_d(1:n_gas) )
+    K_c( 1 : n_cry ) = 1.D0 / ( rho_c( 1 : n_cry ) * C2_c( 1 : n_cry ) )
+    
+    K_m = 1.D0 / ( rho_m * C2_m )
+    
+    K_d( 1 : n_gas ) = 1.D0 / ( rho_d( 1 : n_gas ) * C2_d( 1 : n_gas ) )
+
+    K_l = 1.D0 / ( rho_l * C2_l )
+
+    K_1 = alfa_m_1 * K_m + SUM( beta( 1 : n_cry ) * ( 1.D0 - alfa_l_1 ) *	&
+         K_c( 1 : n_cry ) ) + SUM( alfa_d_1( 1 : n_gas ) * 		&
+         K_d( 1 : n_gas ) ) + alfa_l_1 * K_l
 
     C2_1 = 1.D0 / ( K_1 * rho_1 )
 
     C_1 = CDSQRT( C2_1 )
 
-    C2_g(1:n_gas) = cv_g(1:n_gas) * ( gamma_g(1:n_gas) - DCMPLX(1.0,0.D0) )     &
-         * gamma_g(1:n_gas) * T / ( DCMPLX(1.0,0.D0) - b_g(1:n_gas) *           &
+    C2_g(1:n_gas) = cv_g(1:n_gas) * ( gamma_g(1:n_gas) - DCMPLX(1.0,0.D0) )      &
+         * gamma_g(1:n_gas) * T / ( DCMPLX(1.0,0.D0) - b_g(1:n_gas) *            &
          rho_g(1:n_gas) )**2.0 - DCMPLX(2.0,0.D0) * a_g(1:n_gas) * rho_g(1:n_gas)
 
-    K_g(1:n_gas) = 1.D0 / ( rho_g(1:n_gas) * C2_g(1:n_gas) )
+    K_g( 1 : n_gas ) = 1.D0 / ( rho_g( 1 : n_gas ) * C2_g( 1 : n_gas ) )
 
-    K_2 = SUM( alfa_g_2(1:n_gas) * K_g(1:n_gas) ) 
+    K_2 = SUM( alfa_g_2( 1 : n_gas ) * K_g( 1 : n_gas ) ) 
 
     C2_2 = 1.D0 / ( K_2 * rho_2 )
 
     C_2 = CDSQRT( C2_2 )
 
-    K_mix = alfa_1*K_1 + alfa_2*K_2
+    K_mix = alfa_1 * K_1 + alfa_2 * K_2
 
     C_mix = DREAL( 1.D0 / CDSQRT( K_mix * rho_mix ) )
 
@@ -723,12 +749,11 @@ CONTAINS
 
     IF ( verbose_level .GE. 2 ) THEN
 
-       WRITE(*,*) 'K_1,k_2',K_1,K_2
-       WRITE(*,*) 'K_mix,rho_mix',K_mix,rho_mix
-       WRITE(*,*) 'u_mix,C_mix',u_mix,C_mix
+       WRITE( * , * ) 'K_1, k_2', K_1 , K_2
+       WRITE( * , * ) 'K_mix, rho_mix' , K_mix , rho_mix
+       WRITE( * , * ) 'u_mix, C_mix' , u_mix , C_mix
 
     END IF
-
 
   END SUBROUTINE sound_speeds
 
@@ -746,15 +771,19 @@ CONTAINS
 
     IMPLICIT none
 
-    rho_c(1:n_cry) = ( p_1 + bar_p_c(1:n_cry) ) / ( T * cv_c(1:n_cry) *         &
-         ( gamma_c(1:n_cry) - DCMPLX(1.D0,0.D0) ) )
+    rho_c( 1 : n_cry ) = ( p_1 + bar_p_c( 1 : n_cry ) ) / ( T * cv_c( 1 : n_cry ) *	&
+         ( gamma_c( 1 : n_cry ) - DCMPLX( 1.D0 , 0.D0 ) ) )
     
     rho_m = ( p_1 + bar_p_m ) / ( T * cv_m * ( gamma_m - DCMPLX(1.D0,0.D0) ) )
-    rho_d(1:n_gas) = ( p_1 + bar_p_d(1:n_gas) ) / ( T * cv_d(1:n_gas) *         &
-         ( gamma_d(1:n_gas) - DCMPLX(1.D0,0.D0) ) )
+    
+    rho_d( 1 : n_gas ) = ( p_1 + bar_p_d( 1 : n_gas ) ) / ( T * cv_d( 1 : n_gas ) *	&
+         ( gamma_d( 1 : n_gas ) - DCMPLX( 1.D0 , 0.D0 ) ) )
 
-    rho_md = DCMPLX(1.D0,0.D0) / ( SUM( x_d_md(1:n_gas) / rho_d(1:n_gas) )      &
-         + ( DCMPLX(1.D0,0.D0) - SUM( x_d_md(1:n_gas) ) ) / rho_m )
+    rho_l = ( p_1 + bar_p_l ) / ( T * cv_l * ( gamma_l - DCMPLX( 1.D0 , 0.D0 ) ) )
+
+    rho_md = DCMPLX( 1.D0 , 0.D0 ) / ( SUM( x_d_md( 1 : n_gas ) /               &
+         rho_d( 1 : n_gas ) )  + ( DCMPLX( 1.D0 , 0.D0 )                        &
+         - SUM( x_d_md( 1 : n_gas ) ) ) / rho_m )
     
   END SUBROUTINE eval_densities_mom
   
@@ -773,43 +802,47 @@ CONTAINS
 
     IMPLICIT none
 
-    COMPLEX*16 :: a,b,c
-    COMPLEX*16 :: y1,y2,y3
+    COMPLEX*16 :: a , b , c
+    COMPLEX*16 :: y1 , y2 , y3
 
     COMPLEX*16 :: coeff1 , coeff2 , coeff3 
 
     INTEGER :: i
 
-    rho_c(1:n_cry) = ( p_1 + bar_p_c(1:n_cry) ) / ( T * cv_c(1:n_cry) *         &
-         ( gamma_c(1:n_cry) - DCMPLX(1.D0,0.D0) ) )
+    rho_c( 1 : n_cry ) = ( p_1 + bar_p_c( 1 : n_cry ) ) / ( T * cv_c( 1 : n_cry ) *	&
+         ( gamma_c( 1 : n_cry ) - DCMPLX( 1.D0 , 0.D0 ) ) )
+    
+    rho_m = ( p_1 + bar_p_m ) / ( T * cv_m * ( gamma_m - DCMPLX( 1.D0 , 0.D0 ) ) )
 
-    rho_m = ( p_1 + bar_p_m ) / ( T * cv_m * ( gamma_m - DCMPLX(1.D0,0.D0) ) )
+    rho_d( 1 : n_gas ) = ( p_1 + bar_p_d( 1 : n_gas ) ) / ( T * cv_d( 1 : n_gas ) *	&
+         ( gamma_d( 1 : n_gas ) - DCMPLX( 1.D0 , 0.D0 ) ) )
 
-    rho_d(1:n_gas) = ( p_1 + bar_p_d(1:n_gas) ) / ( T * cv_d(1:n_gas) *         &
-         ( gamma_d(1:n_gas) - DCMPLX(1.D0,0.D0) ) )
+    rho_md = DCMPLX( 1.D0 , 0.D0 ) / ( SUM( x_d_md( 1 : n_gas ) / rho_d( 1 : n_gas ) )	&
+         + ( DCMPLX( 1.D0 , 0.D0 ) - SUM( x_d_md( 1 : n_gas ) ) ) / rho_m )
 
-    rho_md = DCMPLX(1.D0,0.D0) / ( SUM( x_d_md(1:n_gas) / rho_d(1:n_gas) )      &
-         + ( DCMPLX(1.D0,0.D0) - SUM( x_d_md(1:n_gas) ) ) / rho_m )
+    rho_l = ( p_1 + bar_p_l ) / ( T * cv_l * ( gamma_l - DCMPLX( 1.D0 , 0.D0 ) ) )
 
-    rho_1 = SUM( beta(1:n_cry) * rho_c(1:n_cry) ) + ( DCMPLX(1.D0,0.D0) -       &
-         SUM( beta(1:n_cry) ) ) * rho_md
+    rho_mc = ( SUM( beta( 1 : n_cry ) * rho_c( 1 : n_cry ) ) + ( DCMPLX( 1.D0 , 0.D0) -	&
+         SUM( beta(1:n_cry) ) ) * rho_md )
+
+    rho_1 = rho_mc * ( DCMPLX( 1.D0 , 0.D0 ) - alfa_l_1 ) + rho_l * alfa_l_1
 
     IF ( gas_law .EQ. 'IDEAL' )  THEN
 
-       rho_g(1:n_gas) = ( p_2 ) / ( T * cv_g(1:n_gas) *                         &
-            ( gamma_g(1:n_gas) - DCMPLX(1.D0,0.D0) ) )
+       rho_g( 1 : n_gas ) = ( p_2 ) / ( T * cv_g( 1 : n_gas ) *			&
+            ( gamma_g( 1 : n_gas ) - DCMPLX( 1.D0 , 0.D0 ) ) )
 
     ELSEIF (  gas_law .EQ. 'VDW' ) THEN
 
-       DO i=1,n_gas
+       DO i = 1 , n_gas
 
-          a = a_g(i) * DCMPLX(-1.D0,0.D0)
-          b = cv_g(i) * ( gamma_g(i) - DCMPLX(1.D0,0.D0) ) * T  + p_2 * b_g(i)
+          a = a_g( i ) * DCMPLX( -1.D0 , 0.D0 )
+          b = cv_g( i ) * ( gamma_g( i ) - DCMPLX( 1.D0 , 0.D0 ) ) * T  + p_2 * b_g( i )
           c = - p_2
 
-          coeff1 = a / ( a_g(i) * b_g(i) )
-          coeff2 = b / ( a_g(i) * b_g(i) )
-          coeff3 = c / ( a_g(i) * b_g(i) )
+          coeff1 = a / ( a_g( i ) * b_g( i ) )
+          coeff2 = b / ( a_g( i ) * b_g( i ) )
+          coeff3 = c / ( a_g( i ) * b_g( i ) )
 
           CALL solve_cubic( coeff1 , coeff2 , coeff3 , y1 , y2 , y3 )
 
@@ -819,7 +852,7 @@ CONTAINS
 
     END IF
 
-    rho_2 = SUM( alfa_g_2(1:n_gas) * rho_g(1:n_gas) ) 
+    rho_2 = SUM( alfa_g_2( 1 : n_gas ) * rho_g( 1 : n_gas ) ) 
 
   END SUBROUTINE eval_densities
 
@@ -842,37 +875,37 @@ CONTAINS
     USE complexify
     IMPLICIT NONE
 
-    COMPLEX*16, INTENT(IN) :: a,b,c
-    COMPLEX*16, INTENT(OUT) :: y1,y2,y3
+    COMPLEX*16, INTENT(IN) :: a , b , c
+    COMPLEX*16, INTENT(OUT) :: y1 , y2 , y3
 
-    COMPLEX*16 :: Q,R,D_temp
+    COMPLEX*16 :: Q , R , D_temp
     COMPLEX*16 :: phi , arg , u , v
 
-    Q = ( 3.D0*b - a**2) / DCMPLX(9.D0,0.D0)
-    R = ( 9.D0*a*b - 27.D0*c - 2.D0*a**3 ) / DCMPLX(54.D0,0.D0)
+    Q = ( 3.D0 * b - a ** 2 ) / DCMPLX( 9.D0 , 0.D0 )
+    R = ( 9.D0 * a * b - 27.D0 * c - 2.D0 * a ** 3 ) / DCMPLX( 54.D0 , 0.D0 )
 
-    D_temp = Q**3 + R**2
+    D_temp = Q ** 3 + R ** 2
 
     IF ( D_temp .GE. 0 ) THEN
 
-       arg = R + CDSQRT(D_temp)
+       arg = R + CDSQRT( D_temp )
 
-       u = SIGN(1.D0,REAL(arg))*(abs(arg))**(1.D0/3.D0)
+       u = SIGN( 1.D0 , REAL( arg ) ) * ( abs( arg ) ) ** ( 1.D0 / 3.D0 )
 
-       arg = R - CDSQRT(D_temp)
-       v = SIGN(1.D0,REAL(arg))*(abs(arg))**(1.D0/3.D0)
+       arg = R - CDSQRT( D_temp )
+       v = SIGN( 1.D0 , REAL( arg ) ) * ( abs( arg ) ) ** ( 1.D0 / 3.D0 )
 
-       y1 = u + v - a / DCMPLX(3.D0,0.D0)
+       y1 = u + v - a / DCMPLX( 3.D0 , 0.D0 )
 
     ELSE
 
-       phi = ACOS(R/CDSQRT(-(Q**3)))
+       phi = ACOS( R / CDSQRT( -( Q ** 3 ) ) )
 
-       y1 = 2.D0 * CDSQRT(-Q) * COS(phi/ DCMPLX(3.D0,0.D0) )                    &
-            - a / DCMPLX(3.D0,0.D0)
+       y1 = 2.D0 * CDSQRT( -Q ) * COS( phi / DCMPLX( 3.D0 , 0.D0 ) )            &
+            - a / DCMPLX( 3.D0 , 0.D0 )
 
-       y2 = 2.D0 * CDSQRT(-Q) * COS((phi+2.D0*pi)/ DCMPLX(3.D0,0.D0) )          &
-            - a / DCMPLX(3.D0,0.D0)
+       y2 = 2.D0 * CDSQRT( -Q ) * COS( ( phi + 2.D0 * pi ) /                    &
+            DCMPLX( 3.D0 , 0.D0 ) ) - a / DCMPLX( 3.D0 , 0.D0 )
 
        y3 = 2.D0 * CDSQRT(-Q) * COS((phi-2.D0*pi)/ DCMPLX(3.D0,0.D0) )          &
             - a/ DCMPLX(3.D0,0.D0)
@@ -912,7 +945,7 @@ CONTAINS
     COMPLEX*16 :: aa , bb , cc , pp
     INTEGER :: j
 
-    IF ( REAL(p_2) .LE. 0.D0 ) THEN
+    IF ( REAL( p_2 ) .LE. 0.D0 ) THEN
 
        x_d_md_eq = DCMPLX(0.D0, 0.D0)
 
@@ -921,7 +954,6 @@ CONTAINS
        SELECT CASE ( exsol_model )
 
        CASE DEFAULT
-
 
        CASE ( 'Henry' )
 
@@ -993,20 +1025,182 @@ CONTAINS
 
     COMPLEX*16 :: x_d_md_tot ,x_d_md_wt_tot 
     COMPLEX*16 :: p_1_bar, T_celsius
-    COMPLEX*16 :: am1, am2, am3, am4
+    COMPLEX*16 :: am1, am2, am3, am4, am5, am6, am7, am8, am9, am10
     ! COMPLEX*16 :: crystal_mass_fraction(1:n_cry)
 
     INTEGER :: j
 
     p_1_bar = p_1 / 1.D5
     T_celsius = T - 273.D0
-
-    x_d_md_tot = SUM( x_d_md(1:n_gas) )
+    x_d_md_tot = SUM( x_d_md( 1 : n_gas ) )
     x_d_md_wt_tot = x_d_md_tot * 100.D0
 
     SELECT CASE ( crystallization_model )
 
     CASE DEFAULT
+
+    CASE ( 'Mas-22' )
+
+	  am1 = 1.87731046D+01
+	  am2 = 4.31795556D-09
+	  am3 = 1.10542698D-05
+	  am4 = 1.89950766D-02
+	  am5 = -3.06182804D-07 
+	  am6 = -1.45014749D-05
+	  am7 = 7.47558037D-04
+	  am8 = 3.95122837D-04
+	  am9 = -2.87916842D-02
+	  am10 = -1.00785290D+00
+	  
+       DO j=1,n_cry
+          
+          !----------------------------------------------------------------------
+          beta_eq(j) = am1 + am2 * p_1_bar * p_1_bar + am3 * T_celsius * T_celsius & 
+          	+ am4 * x_d_md_wt_tot * x_d_md_wt_tot + am5 * p_1_bar * T_celsius  & 
+          	+ am6 * p_1_bar * x_d_md_wt_tot + am7 * T_celsius * x_d_md_wt_tot  &
+          	+ am8 * p_1_bar + am9 * T_celsius + am10 * x_d_md_wt_tot
+          !----------------------------------------------------------------------
+          
+          beta_eq(j) = MAX( beta0(j) + 1D-15, beta_eq(j) )
+          beta_eq(j) = MIN( beta_max(j) , beta_eq(j) )
+
+       END DO
+
+
+    CASE ( 'Kolumbo_Andesite' )
+
+	  am1 = -6.88856465D+00
+	  am2 = 4.83673527D-09
+	  am3 = -9.54019824D-06
+	  am4 = -6.67629072D-03 
+	  am5 = 2.02007484D-08
+	  am6 = -1.99634530D-06
+	  am7 = -8.11096683D-04
+	  am8 = -6.38230572D-06
+	  am9 = 1.70163519D-02
+	  am10 = 6.59714810D-01
+	  
+       DO j=1,n_cry
+          
+          !----------------------------------------------------------------------
+          beta_eq(j) = am1 + am2 * p_1_bar * p_1_bar + am3 * T_celsius * T_celsius & 
+          	+ am4 * x_d_md_wt_tot * x_d_md_wt_tot + am5 * p_1_bar * T_celsius  & 
+          	+ am6 * p_1_bar * x_d_md_wt_tot + am7 * T_celsius * x_d_md_wt_tot  &
+          	+ am8 * p_1_bar + am9 * T_celsius + am10 * x_d_md_wt_tot
+          !----------------------------------------------------------------------
+          
+          beta_eq(j) = MAX( beta0(j) + 1D-15, beta_eq(j) )
+          beta_eq(j) = MIN( beta_max(j) , beta_eq(j) )
+
+       END DO
+
+    CASE ( 'LasNieblas' )
+
+	  am1 = 1.07038D1
+	  am2 = 1.955647D-8
+	  am3 = 7.868568D-6
+	  am4 = 4.402196D-2
+	  am5 = -7.933452D-7
+	  am6 = -5.447576D-5
+	  am7 = 8.998711D-4
+	  am8 = 8.118907D-4
+	  am9 = -1.832338D-2
+	  am10 = -1.107440D0
+	  
+       DO j=1,n_cry
+          
+          !----------------------------------------------------------------------
+          beta_eq(j) = am1 + am2 * p_1_bar * p_1_bar + am3 * T_celsius * T_celsius & 
+          	+ am4 * x_d_md_wt_tot * x_d_md_wt_tot + am5 * p_1_bar * T_celsius  & 
+          	+ am6 * p_1_bar * x_d_md_wt_tot + am7 * T_celsius * x_d_md_wt_tot  &
+          	+ am8 * p_1_bar + am9 * T_celsius + am10 * x_d_md_wt_tot
+          !----------------------------------------------------------------------
+          
+          beta_eq(j) = MAX( beta0(j) + 1D-15, beta_eq(j) )
+          beta_eq(j) = MIN( beta_max(j) , beta_eq(j) )
+
+       END DO
+
+    CASE ( 'Espejos' )
+
+	  am1 = 1.03935298D1
+	  am2 = 3.13389996D-8
+	  am3 = 8.03723852D-6
+	  am4 = 5.16780416D-2
+	  am5 = -1.37978691D-6
+	  am6 = -8.66389923D-5
+	  am7 = 1.02586364D-3
+	  am8 = 1.36255878D-3
+	  am9 = -1.82572142D-2
+	  am10 = -1.21399887D0
+	  
+       DO j=1,n_cry
+          
+          !----------------------------------------------------------------------
+          beta_eq(j) = am1 + am2 * p_1_bar * p_1_bar + am3 * T_celsius * T_celsius & 
+          	+ am4 * x_d_md_wt_tot * x_d_md_wt_tot + am5 * p_1_bar * T_celsius  & 
+          	+ am6 * p_1_bar * x_d_md_wt_tot + am7 * T_celsius * x_d_md_wt_tot  &
+          	+ am8 * p_1_bar + am9 * T_celsius + am10 * x_d_md_wt_tot
+          !----------------------------------------------------------------------
+          
+          beta_eq(j) = MAX( beta0(j) + 1D-15, beta_eq(j) )
+          beta_eq(j) = MIN( beta_max(j) , beta_eq(j) )
+
+       END DO
+ 
+     CASE ( 'RDSP' )
+
+	  am1 = -5.42557050D0 
+	  am2 = -1.17934019D-9 
+	  am3 = -9.06253866D-6 
+	  am4 = -1.24569469D-2	
+	  am5 = 1.65645945D-7 
+	  am6 = 8.69018713D-6 
+	  am7 = -1.11474887D-3
+	  am8 = -1.15483798D-4	
+	  am9 = 1.48244089D-2
+	  am10 = 8.58722011D-1
+	  
+       DO j=1,n_cry
+          
+          !----------------------------------------------------------------------
+          beta_eq(j) = am1 + am2 * p_1_bar * p_1_bar + am3 * T_celsius * T_celsius & 
+          	+ am4 * x_d_md_wt_tot * x_d_md_wt_tot + am5 * p_1_bar * T_celsius  & 
+          	+ am6 * p_1_bar * x_d_md_wt_tot + am7 * T_celsius * x_d_md_wt_tot  &
+          	+ am8 * p_1_bar + am9 * T_celsius + am10 * x_d_md_wt_tot
+          !----------------------------------------------------------------------
+
+          beta_eq(j) = MAX( beta0(j) + 1D-15, beta_eq(j) )
+          beta_eq(j) = MIN( beta_max(j) , beta_eq(j) )
+
+       END DO
+
+    CASE ( 'RDCN' )
+
+	  am1 = -7.34457630D0
+	  am2 = -2.20058665D-9
+	  am3 = -1.11039569D-5
+	  am4 = -1.23902757D-2	
+	  am5 = 2.44657984D-7 
+	  am6 = 1.20605799D-5 
+	  am7 = -1.20343268D-3
+	  am8 = -1.94421953D-4
+	  am9 = 1.88477685D-2
+	  am10 =  9.50026741D-1
+	  
+       DO j=1,n_cry
+          
+          !----------------------------------------------------------------------
+          beta_eq(j) = am1 + am2 * p_1_bar * p_1_bar + am3 * T_celsius * T_celsius & 
+          	+ am4 * x_d_md_wt_tot * x_d_md_wt_tot + am5 * p_1_bar * T_celsius  & 
+          	+ am6 * p_1_bar * x_d_md_wt_tot + am7 * T_celsius * x_d_md_wt_tot  &
+          	+ am8 * p_1_bar + am9 * T_celsius + am10 * x_d_md_wt_tot
+          !----------------------------------------------------------------------
+          
+          beta_eq(j) = MAX( beta0(j) + 1D-15, beta_eq(j) )
+          beta_eq(j) = MIN( beta_max(j) , beta_eq(j) )
+
+       END DO
 
     CASE ( 'Vitturi2010' )
 
@@ -1110,16 +1304,97 @@ CONTAINS
           beta_eq(j) = MIN( beta_max(j) , beta_eq(j) )
 
        END DO
+       
+    CASE ( 'Tiramisu_2026' )
+
+	  am1 = -1.81303874D-03 
+	  am2 =  2.04232769D-04 
+	  am3 = -2.51521507D-01 
+	  am4 = -1.38398260D-07 
+	  am5 = -1.51859472D-05 
+	  am6 = -1.05205196D-05 
+	  am7 = -9.93774977D-07 
+	  am8 = -2.05463264D-10 
+	  am9 =  1.78371926D-02 
+	  am10 = 3.48690783D+00 
+
+       DO j=1,n_cry
+          
+          !----------------------------------------------------------------------
+          beta_eq(j) = am1 * T_celsius + am2 * p_1_bar + am3 * x_d_md_wt_tot  &
+	     + am4 * T_celsius * p_1_bar + am5 * T_celsius * x_d_md_wt_tot &
+             + am6 * p_1_bar * x_d_md_wt_tot + am7 * T_celsius * T_celsius &
+             + am8 * p_1_bar * p_1_bar + am9 * x_d_md_wt_tot * x_d_md_wt_tot + am10
+          !----------------------------------------------------------------------
+          
+          beta_eq(j) = MAX( beta0(j) + 1D-15 , beta_eq(j) )
+          beta_eq(j) = MIN( beta_max(j) , beta_eq(j) )
+
+       END DO
+
+    CASE ( 'Quizapu_1946' )
+
+	  am1 = -0.001412367
+	  am2 = 0.0005862837
+	  am3 = -8.881197
+	  am4 = -5.41584D-07
+	  am5 = -0.001487018
+	  am6 = -0.002367206
+	  am7 = 6.428084D-08
+	  am8 = -1.450106D-08
+	  am9 = 106.2609
+	  am10 = 1.644641
+
+       DO j=1,n_cry
+          
+          !----------------------------------------------------------------------
+          beta_eq(j) = am1 * T_celsius + am2 * p_1_bar + am3 * x_d_md_tot  &
+	+ am4 * T_celsius * p_1_bar + am5 * T_celsius * x_d_md_tot &
+             + am6 * p_1_bar * x_d_md_tot + am7 * T_celsius * T_celsius &
+             + am8 * p_1_bar * p_1_bar + am9 * x_d_md_tot * x_d_md_tot + am10
+          !----------------------------------------------------------------------
+          
+          beta_eq(j) = MAX( beta0(j) + 1D-15, beta_eq(j) )
+          beta_eq(j) = MIN( beta_max(j) , beta_eq(j) )
+
+       END DO
+ 
+    CASE ( 'Lascar_PomezBlanca' )
+
+	  am1 = -0.001713368
+	  am2 = 0.0005756997
+	  am3 = -17.11728
+	  am4 = -5.043419D-07
+	  am5 = 0.005952988
+	  am6 = -0.0009871618
+	  am7 = 1.83606D-07
+	  am8 = -2.950441D-08
+	  am9 = 111.7856
+	  am10 = 1.895105
+
+       DO j=1,n_cry
+          
+          !----------------------------------------------------------------------
+          beta_eq(j) = am1 * T_celsius + am2 * p_1_bar + am3 * x_d_md_tot  &
+	+ am4 * T_celsius * p_1_bar + am5 * T_celsius * x_d_md_tot &
+                    + am6 * p_1_bar * x_d_md_tot + am7 * T_celsius * T_celsius &
+                    + am8 * p_1_bar * p_1_bar + am9 * x_d_md_tot * x_d_md_tot + am10
+          !----------------------------------------------------------------------
+          
+          beta_eq(j) = MAX( beta0(j) + 1D-15, beta_eq(j) )
+          beta_eq(j) = MIN( beta_max(j) , beta_eq(j) )
+
+       END DO
 
     CASE ( 'None' )
 
        DO j=1,n_cry
           
           !----------------------------------------------------------------------
-          beta_eq(j) = beta0(j)
+          beta_eq(j) = beta0( j )
           !----------------------------------------------------------------------
           
-          beta_eq(j) = MIN( beta_max(j) , beta_eq(j) )
+          beta_eq(j) = MIN( beta_max( j ) , beta_eq( j ) )
           
        END DO
 
@@ -1156,7 +1431,103 @@ CONTAINS
     growth_rate = CMPLX( MAX( r_growth_rate, 0.D0), 0.D0 )
 
   END FUNCTION growth_rate
-  
+
+!------------------------------------------------------------------------------
+  !> @author
+  !> Mattia de' Michieli Vitturi
+  !>
+  !> \brief Calculation of the Darcy-Weisbach friction factor with transition.
+  !>
+  !> This function computes the friction factor using the Hagen-Poiseuille law
+  !> for laminar flow (Re < 2000) and the Fang et al. (2011) explicit 
+  !> approximation of the Colebrook equation for turbulent flow (Re > 3000). 
+  !> A linear interpolation is used in the transition zone.
+  !> \date 24/05/2024
+  !> \param   Re     Reynolds number                (\b input)
+  !> \param   Rr     Relative roughness             (\b input)
+  !------------------------------------------------------------------------------
+  FUNCTION get_fD_with_transition(Re, Rr) RESULT(fD)
+    USE complexify, ONLY : abs
+    IMPLICIT NONE
+    COMPLEX*16, INTENT(IN) :: Re
+    REAL*8, INTENT(IN)     :: Rr
+    COMPLEX*16             :: fD
+    COMPLEX*16             :: fD_lam, fD_turb, alpha_trans
+    COMPLEX*16             :: Re_safe
+
+    ! Laminar regime
+    IF (DBLE(Re) > 1.D-10) THEN
+       Re_safe = Re
+    ELSE
+       Re_safe = (1.D-10, 0.D0)
+    END IF
+    
+    ! Laminar regime (Re <= 2000)
+    IF (DBLE(Re) <= 2000.0D0) THEN
+        fD = 64.0D0 / Re_safe
+    
+    ! Turbulent regime (Fang et al., 2011)
+    ELSEIF (DBLE(Re) >= 3000.0D0) THEN
+        fD = 1.613D0 * (CDLOG(0.23D0 * Rr**1.1007D0 - 60.525D0 / Re**1.1105D0 + &
+             56.291D0 / Re**1.0712D0))**(-2.0D0)
+    
+    ! Transition zone (Linear interpolation)
+    ELSE
+        fD_lam = 64.0D0 / Re
+        fD_turb = 1.613D0 * (CDLOG(0.23D0 * Rr**1.1007D0 - 60.525D0 / Re**1.1105D0 + &
+                  56.291D0 / Re**1.0712D0))**(-2.0D0)
+        alpha_trans = (Re - 2000.0D0) / 1000.0D0
+        fD = (1.0D0 - alpha_trans) * fD_lam + alpha_trans * fD_turb
+    END IF
+  END FUNCTION get_fD_with_transition
+
+!------------------------------------------------------------------------------
+  !> @author
+  !> Mattia de' Michieli Vitturi
+  !>
+  !> \brief Calculation of potential viscous force terms for both phases.
+  !>
+  !> This subroutine computes the potential viscous pressure drops multiplied 
+  !> by the section area (radius**2) and corrected for conduit eccentricity.
+  !> \date 24/05/2024
+  !> \param   rho1       Density phase 1                (\b input)
+  !> \param   rho2       Density phase 2                (\b input)
+  !> \param   u1         Velocity phase 1               (\b input)
+  !> \param   u2         Velocity phase 2               (\b input)
+  !> \param   visc_mix   Mixture viscosity              (\b input)
+  !> \param   radius     Conduit radius                 (\b input)
+  !> \param   f_ecc_a    Eccentricity factor a          (\b input)
+  !> \param   f_ecc_b    Eccentricity factor b          (\b input)
+  !> \param   force1     Viscous term phase 1 * R^2     (\b output)
+  !> \param   force2     Viscous term phase 2 * R^2     (\b output)
+  !------------------------------------------------------------------------------
+  SUBROUTINE calculate_viscous_forces_terms(rho1, rho2, u1, u2, visc_mix, radius, &
+                                            f_ecc_a, f_ecc_b, force1, force2)
+    IMPLICIT NONE
+    COMPLEX*16, INTENT(IN)  :: rho1, rho2, u1, u2, visc_mix
+    REAL*8, INTENT(IN)      :: radius, f_ecc_a, f_ecc_b
+    COMPLEX*16, INTENT(OUT) :: force1, force2
+    
+    COMPLEX*16 :: Re1, Re2, fD1, fD2
+    REAL*8     :: Rr, wall_roughness = 0.05D0 
+    
+    ! Relative roughness based on hydraulic diameter (Dh = 2*radius*f_ecc_b/f_ecc_a)
+    Rr = wall_roughness / (2.0D0 * radius * f_ecc_b / f_ecc_a)
+    
+    ! Phase 1 - Reynolds uses hydraulic diameter
+    Re1 = rho1 * ABS(u1) * (2.0D0 * radius * f_ecc_b / f_ecc_a) / visc_mix
+    fD1 = get_fD_with_transition(Re1, Rr)
+    ! Force scaled by R^2 and corrected by f_ecc_b**2 (as in original gas wall drag)
+    force1 = - fD1 * rho1 * u1 * ABS(u1) * (radius / 4.0D0) / (f_ecc_b**2)
+    
+    ! Phase 2
+    Re2 = rho2 * ABS(u2) * (2.0D0 * radius * f_ecc_b / f_ecc_a) / visc_mix
+    fD2 = get_fD_with_transition(Re2, Rr)
+    fD2 = 0.03D0
+    force2 = - fD2 * rho2 * u2 * ABS(u2) * (radius / 4.0D0) / (f_ecc_b**2)
+    
+  END SUBROUTINE calculate_viscous_forces_terms
+
   !******************************************************************************
   !> \brief Nucleation rate
   !
@@ -1219,7 +1590,7 @@ CONTAINS
 
        DO i=1,n_components
 
-          current_comp(i) = REAL(rhoB_components(i) / ( rho_1 * alfa_1 + rho_2 * (1 - alfa_1) ) / &
+          current_comp(i) = REAL( rhoB_components(i) / ( rho_1 * alfa_1 + rho_2 * ( 1 - alfa_1 ) ) / &
              ( 1 - SUM(x_c_1)) / x_1)
 
        ENDDO
@@ -1258,14 +1629,10 @@ CONTAINS
 
        j = MIN(n_fraction, MAX( 2, j ) )
 
-       factor_0 = 1.D0 / ( pressure_list(i) - pressure_list(i-1) ) /  ( fraction_list(j) - fraction_list(j-1) )
-
+       factor_0 = 1.D0 / ( pressure_list(i) - pressure_list(i-1) ) /  ( fraction_list(j) - fraction_list(j-1) ) 
        factor_11 = ( pressure_list(i) - current_p_1_bar ) * ( fraction_list(j) - current_fraction )
-
        factor_21 = ( current_p_1_bar - pressure_list(i-1)) * ( fraction_list(j) - current_fraction )
-
        factor_12 = ( pressure_list(i) - current_p_1_bar ) * (  current_fraction - fraction_list(j-1) )
-
        factor_22 = ( current_p_1_bar - pressure_list(i-1) ) * (  current_fraction - fraction_list(j-1) )
 
        current_p00 = interp_2d( factor_0, factor_11, factor_21, factor_12, factor_22, i , j , p00 )
@@ -1544,8 +1911,8 @@ CONTAINS
 
     frag_transition = frag_thr + 0.05D0
 
-    t = MIN(1.0D0,MAX(0.0D0, ( REAL(alfa_2) - frag_thr ) /                      &
-         (frag_transition - frag_thr )))
+    t = MIN( 1.0D0 , MAX( 0.0D0 , ( REAL( alfa_2 ) - frag_thr ) /		&
+         ( frag_transition - frag_thr ) ) )
 
     SELECT CASE ( drag_funct_model )
 
@@ -1725,9 +2092,9 @@ CONTAINS
 
     IF ( verbose_level .GE. 3 ) THEN
 
-       WRITE(*,*)  drag_funct , ( u_1 - u_2 ) , x_1 , x_2 , rho_mix 
-       WRITE(*,*)  - drag_funct * ( u_1 - u_2 ) / ( x_1 * x_2 * rho_mix ) 
-       WRITE(*,*) 'velocity_relaxation',velocity_relaxation
+       WRITE( * , * )  drag_funct , ( u_1 - u_2 ) , x_1 , x_2 , rho_mix 
+       WRITE( * , * )  - drag_funct * ( u_1 - u_2 ) / ( x_1 * x_2 * rho_mix ) 
+       WRITE( * , * ) 'velocity_relaxation' , velocity_relaxation
 
     END IF
 
@@ -2276,14 +2643,16 @@ CONTAINS
 
     CASE ( 'Lejeune_and_Richet1995')
 
-       !---------- Einstein-Roscoe ( with constants from Lejeune & Richet '95)
-       theta = ( 1.0D0 - ( SUM( beta(1:n_cry) ) / 0.7D0 ) ) ** ( -3.4D0 )
+       !---------- Einstein-Roscoe ( with constants from Lejeune & Richet '95 )
+       theta = ( 1.0D0 - ( ( SUM( beta( 1 : n_cry ) * ( 1 - alfa_l_1 ) ) +	&
+          alfa_l_1 ) / 0.7D0 ) ) ** ( -3.4D0 )
 
     CASE ('Dingwell1993')
 
        !---------- Dingwell & al '93
        
-       beta_aux = MIN( REAL(SUM(beta(1:n_cry))), 0.8399999 )       
+       beta_aux = MIN( REAL( SUM( beta( 1 : n_cry ) * ( 1 - alfa_l_1 ) ) +	&
+          alfa_l_1 ) , 0.8399999 )       
        
        theta = ( 1.0D0 + 0.75D0 * ( beta_aux / 0.84D0 ) / ( 1.D0 - &
             ( beta_aux / 0.84D0 ) ) ) **2.D0
@@ -2307,8 +2676,9 @@ CONTAINS
        a4 = -1.453152027D0
        a5 = 1.061405429D0
 
-       arg_erf = 0.5D0 * DSQRT(pi) * SUM( beta(1:n_cry) ) * ( 1.D0 + c2 /       &
-            ( 1.d0 - SUM( beta(1:n_cry) ) ) ** c3 )
+       arg_erf = 0.5D0 * DSQRT(pi) * ( SUM( beta( 1 : n_cry ) * ( 1 - 	&
+          alfa_l_1 ) ) +	alfa_l_1 ) * ( 1.D0 + c2 / ( 1.d0 - 		&
+          ( SUM( beta( 1 : n_cry ) * ( 1 - alfa_l_1 ) ) + alfa_l_1 ) ) ** c3 )
 
        t = 1.D0 / ( 1.D0 + p * arg_erf )
 
@@ -2324,8 +2694,8 @@ CONTAINS
        c3 = 0.69D0
        c1 = 1.D0 / (10.D0 ** ( ATAN( - c2 *  c3  ) + pi/2.D0 ) )
 
-       theta = c1 * 10.D0 ** ( ATAN( c2 * ( SUM( beta(1:n_cry) ) - c3 ) )       &
-            + pi/2.D0 ) 
+       theta = c1 * 10.D0 ** ( ATAN( c2 * ( ( SUM( beta( 1 : n_cry ) * ( 1 - 	&
+          alfa_l_1 ) ) +	alfa_l_1 ) - c3 ) ) + pi/2.D0 ) 
 
     CASE ('Melnik_and_Sparks1999')
 
@@ -2333,8 +2703,8 @@ CONTAINS
        betas = 0.62d0
        theta0 = 1.D0 / (10.D0 ** ( ATAN( - omega *  betas  ) + pi/2.D0 ) )
        
-       theta = theta0 * 10.D0 ** ( 0.5D0 * pi + ATAN( omega * ( SUM(            &
-            beta(1:n_cry) ) - betas )))
+       theta = theta0 * 10.D0 ** ( 0.5D0 * pi + ATAN( omega * ( ( 	&
+          SUM( beta( 1 : n_cry ) * ( 1 - alfa_l_1 ) ) + alfa_l_1 ) - betas )))
 
     CASE ('Vona_et_al2011')
 
@@ -2355,8 +2725,8 @@ CONTAINS
        delta = 13.D0 - 0.84D0
        Einstein_coeff = 2.8D0
 
-
-       var_phi = SUM( beta(1:n_cry) * rho_c(1:n_cry) / rho_1 ) / phi_star
+       var_phi = ( ( SUM( beta(1 : n_cry) * ( 1 - alfa_l_1 ) * rho_c( 1 : n_cry ) &
+          ) + alfa_l_1 * rho_l ) / rho_1 ) / phi_star
 
        arg_erf = 0.5D0 * DSQRT(pi) / (1.0D0 - csi) * var_phi * ( 1.D0 +         &
             var_phi ** 0.84D0 ) 
@@ -2389,7 +2759,9 @@ CONTAINS
        delta = 2.0D0 - 0.84D0
        Einstein_coeff = 2.8D0
 
-
+       var_phi = ( ( SUM( beta(1 : n_cry) * ( 1 - alfa_l_1 ) * rho_c( 1 : n_cry ) &
+          ) + alfa_l_1 * rho_l ) / rho_1 ) / phi_star
+          
        var_phi = SUM( beta(1:n_cry) * rho_c(1:n_cry) / rho_1 ) / phi_star
 
        arg_erf = 0.5D0 * DSQRT(pi) / (1.0D0 - csi) * var_phi * ( 1.D0 +         &
@@ -2405,19 +2777,24 @@ CONTAINS
     
     CASE ('Vona_et_al2013_eq19')
 
-       theta = ( 1.D0 - SUM(beta(1:n_cry)) / (1.D0 - alfa_2 ) ) ** ( - 5.D0     &
+       beta_aux = SUM( beta( 1 : n_cry ) * ( 1 - alfa_l_1 ) ) + alfa_l_1
+
+       theta = ( 1.D0 - beta_aux / (1.D0 - alfa_2 ) ) ** ( - 5.D0     &
             / 2.D0) * ( 1 - alfa_2 ) ** (- 1.D0)
 
     CASE ('Vona_et_al2013_eq20')
 
-       theta = ( 1.D0 - SUM(beta(1:n_cry)) - alfa_2 )  ** ( - ( 5.D0 *          &
-            SUM(beta(1:n_cry)) + 2.D0 * alfa_2 ) / ( 2.D0 * ( SUM(beta(1:n_cry))&
-            + alfa_2 ) ) )
+       beta_aux = SUM( beta( 1 : n_cry ) * ( 1 - alfa_l_1 ) ) + alfa_l_1
+
+       theta = ( 1.D0 - beta_aux - alfa_2 )  ** ( - ( 5.D0 *  beta_aux + 	&
+          2.D0 * alfa_2 ) / ( 2.D0 * ( beta_aux + alfa_2 ) ) )
 
     CASE ('Vona_et_al2013_eq21')
 
-       theta = ( 1.D0 - alfa_2 / (1.D0 - SUM(beta(1:n_cry)) ) ) ** ( -1.0 )     &
-           * ( 1 - SUM(beta(1:n_cry)) ) ** (- 5.D0/2.D0)
+       beta_aux = SUM( beta( 1 : n_cry ) * ( 1 - alfa_l_1 ) ) + alfa_l_1
+
+       theta = ( 1.D0 - alfa_2 / (1.D0 - beta_aux ) ) ** ( -1.0 )     &
+           * ( 1 - beta_aux ) ** (- 5.D0/2.D0)
 
     END SELECT
 
@@ -2443,10 +2820,10 @@ CONTAINS
   SUBROUTINE f_bubbles
 
     USE complexify 
-    USE geometry, ONLY : radius
+    USE geometry, ONLY : radius , f_eccen_a
     IMPLICIT NONE
 
-    REAL*8 :: Ca, gamma_Ca, alfa_aux
+    REAL*8 :: Ca, gamma_Ca, alfa_aux , hydraulic_diameter
 
     IF(  (.NOT. (theta_model .EQ. 'Vona_et_al2013_eq19' ) ) .AND.               & 
          (.NOT. (theta_model .EQ. 'Vona_et_al2013_eq20' ) ) .AND.               & 
@@ -2465,9 +2842,11 @@ CONTAINS
        CASE ( 'Costa2007' )
 
           gamma_Ca = 0.25D0
+          
+          hydraulic_diameter = 2 * radius / f_eccen_a
 
-          Ca =  r_a * visc_melt * (8.00D0 * (u_mix * pi * radius**2)            &
-               / (3.0D0 * pi * radius**3.0D0)) / gamma_Ca
+          Ca =  r_a * visc_melt * ( 8.00D0 * ( u_mix * pi * ( hydraulic_diameter / 2 ) ** 2 )            &
+               / (3.0D0 * pi * ( hydraulic_diameter / 2 ) ** 3.0D0) ) / gamma_Ca
 
           visc_rel_bubbles = (1.0D0/(1.0D0 + 25.0D0*Ca*Ca))                     & 
                * ( 1.0D0 / (1.0D0-alfa_2)                                       &
@@ -2564,20 +2943,20 @@ CONTAINS
   !> \date 02/12/12       
   !******************************************************************************
 
-  SUBROUTINE f_alfa(xtot,xmax,r_beta,r_rho_md,r_rho_2,r_alfa_2)
+  SUBROUTINE f_alfa( xtot , xmax , r_beta , r_rho_md , r_rho_2 , r_alfa_2 , r_lithics )
 
     IMPLICIT NONE
 
     REAL*8, INTENT(IN) :: xtot(n_gas) , xmax(n_gas) 
     REAL*8, INTENT(IN) :: r_beta(n_cry)
     REAL*8, INTENT(IN) :: r_rho_md
-    REAL*8, INTENT(IN) :: r_rho_2 
+    REAL*8, INTENT(IN) :: r_rho_2 , r_lithics
     REAL*8, INTENT(OUT) :: r_alfa_2(n_gas)
 
     REAL*8 :: r_x_g(n_gas)    !< exsolved gas mass fraction
 
     ! Mass fraction of the exsolved gas with respect to the crystal-free magma
-    r_x_g(1:n_gas) = xtot(1:n_gas) - xmax(1:n_gas)
+    r_x_g(1:n_gas) = xtot( 1 : n_gas ) - xmax( 1 : n_gas )
 
     r_alfa_2 = ( r_x_g * ( 1.D0 - SUM( r_beta(1:n_cry) ) ) * r_rho_md ) /       &
          ( r_rho_2 + r_x_g * ( 1.D0 - SUM( r_beta(1:n_cry) ) ) &
@@ -2600,19 +2979,19 @@ CONTAINS
   !> \param[in]    r_p_2     gas pressure
   !> \param[in]    xtot      total gas mass fraction
   !> \param[in]    r_beta    crystals volume fraction
-  !> \param[in]    r_rho_md  dis.gas+melt density
+  !> \param[in]    r_rho_md  dis.gas + melt density
   !> \param[in]    r_rho_g   exsolved gas density
   !> \param[out]   r_alfa_g  exsolved gas volume fraction
   !> \date 02/12/12       
   !******************************************************************************
 
-  SUBROUTINE f_alfa3(r_p_2,xtot,r_beta,r_rho_md,r_rho_g,r_alfa_g)
+  SUBROUTINE f_alfa3(r_p_2,xtot,r_beta,r_rho_md,r_rho_g,r_alfa_g,r_lithics)
 
     IMPLICIT NONE
 
     REAL*8, INTENT(IN) :: xtot(n_gas) 
     REAL*8, INTENT(IN) :: r_beta(n_cry)
-    REAL*8, INTENT(IN) :: r_p_2
+    REAL*8, INTENT(IN) :: r_p_2,r_lithics
     REAL*8, INTENT(IN) :: r_rho_md
     REAL*8, INTENT(IN) :: r_rho_g(n_gas) 
     REAL*8, INTENT(OUT) :: r_alfa_g(n_gas)
@@ -2629,16 +3008,15 @@ CONTAINS
 
     r_alfa_g = 1.0e-5;
 
-    r_alfa_g_2_max = (xtot / solub)**(1.0 / solub_exp) / r_p_2;
+    r_alfa_g_2_max = ( xtot / solub ) ** ( 1.0 / solub_exp ) / r_p_2;
 
-
-    r_rho_md_beta = ( 1.D0 - SUM( r_beta(1:n_cry) ) ) * r_rho_md
+    r_rho_md_beta = ( 1.D0 - SUM( r_beta( 1 : n_cry ) ) ) * r_rho_md
 
     h = 1e-5;
 
     iter = 1
     error = 1.0
-    r_alfa_g_2 = [0.0 , 1.0]
+    r_alfa_g_2 = [ 0.0 , 1.0 ]
 
     best_error = 1.0
     best_alfa_g_2 = r_alfa_g_2
