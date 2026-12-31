@@ -107,7 +107,8 @@ MODULE parameters
 
   REAL*8, PARAMETER :: eps_thr = 1.D-2
 
-  REAL*8, PARAMETER :: tol_abs = 1.D-3
+  ! Local step-doubling tolerance, with unit floor in the variable scale.
+  REAL*8 :: step_tol = 1.D-3
   REAL*8, PARAMETER :: tol_rel = 1.D-3
 
   INTEGER :: verbose_level
@@ -124,12 +125,9 @@ MODULE parameters
   !> .
   LOGICAL :: moments_flag
 
-  !> Residual for the convergence of the shooting method. The solution is 
-  !> accepted if one of these conditions is satisfied:
-  !> - ( P_exit - P_out ) / P_out < eps_conv
-  !> - ( Mach_exit - 1 ) < eps_conv
-  !> - ( Mass_flow_rate_exit - Mass_flow_rate ) < eps_conv
-  !> .
+  !> Relative inlet bracket tolerance and relative outlet pressure tolerance.
+  !> Accept the subcritical endpoint at the vent only if its pressure is
+  !> within eps_conv of ambient or its Mach number within mach_tol of unity.
   REAL*8 :: eps_conv
   ! Scaled solver: optional spatial cap in metres and absolute sonic residual.
   REAL*8 :: dz_limit = 0.D0, mach_tol = tol_rel

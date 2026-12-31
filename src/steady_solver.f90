@@ -46,6 +46,11 @@ MODULE steady_solver
   REAL*8 :: zeta_old , dz_max
   LOGICAL :: increase_flow_rate
   INTEGER :: nl_iter
+  ! Reference mesh for the final shooting iterations.
+  REAL*8, ALLOCATABLE, PRIVATE :: nodes(:)
+  INTEGER, PRIVATE :: node_count, event_node
+  REAL*8, PRIVATE :: event_step
+  LOGICAL, PRIVATE :: reuse_mesh = .FALSE.
 
 CONTAINS
 
@@ -93,10 +98,13 @@ CONTAINS
     REAL*8 :: mach
     REAL*8 :: V_temp, failed_upper, accepted_p, accepted_mach
     LOGICAL :: have_low, have_high, flag_output
+    LOGICAL :: verify_high, accepted_mesh
+    REAL*8 :: expansion
     INTEGER :: attempt
     REAL*8 :: initial_mass_flow_rate, final_mass_flow_rate
 
     IF (shooting) THEN
+       IF (.NOT.(p_out>0.D0)) ERROR STOP 'Shooting requires positive outlet pressure'
        IF (mach_tol<=0.D0.OR.mach_tol>=1.D0.OR.eps_conv<=0.D0.OR.eps_conv>=1.D0) &
             ERROR STOP 'Invalid shooting tolerance'
     END IF
@@ -211,6 +219,8 @@ CONTAINS
           IF (.NOT.have_high) failed_upper=V_temp
        ELSE IF (increase_flow_rate) THEN
           V_0=V_temp
+          accepted_p=MIN(r_p_1,r_p_2)
+          accepted_mach=mach
           have_low=.TRUE.
        ELSE
           V_2=V_temp
@@ -232,6 +242,8 @@ CONTAINS
     WRITE(*,*) 'Initial shooting bracket',V_0,V_2
 
     check_flow_rate = .FALSE.
+    verify_high=.FALSE.
+    accepted_mesh=.FALSE.
 
     iter = 0
 
@@ -240,7 +252,8 @@ CONTAINS
        iter = iter + 1
 
        V_1 = 0.5D0 * ( V_0 + V_2 )
-       IF ((V_1==V_0.OR.V_1==V_2.OR.iter>64)) &
+       IF (verify_high) V_1=V_2
+       IF (V_1<=V_0.OR.(V_1==V_2.AND..NOT.verify_high).OR.iter>80) &
             ERROR STOP 'Shooting bracket exhausted without meeting the outlet condition'
 
        WRITE(*,*) '********* V_inlet = ',V_1,'********** iter = ', iter
@@ -268,18 +281,37 @@ CONTAINS
        WRITE(*,*) 'Initial mass flow rate = ',initial_mass_flow_rate,' kg/s'
        WRITE(*,*) 'Final mass flow rate   = ',final_mass_flow_rate,' kg/s'
        WRITE(*,*) 'Trial (z, p1, p2, Mach)',zeta,r_p_1,r_p_2,mach
-       r_p=MIN(r_p_1,r_p_2)
+       ! Keep the admissible endpoint even when the last trial stopped
+       ! below the vent. Never save a supercritical or underpressure trial.
        IF (increase_flow_rate) THEN
           V_0=V_1
+          accepted_p=MIN(r_p_1,r_p_2)
+          accepted_mach=mach
+          accepted_mesh=reuse_mesh
+          IF (verify_high) THEN
+             expansion=2.D0*expansion
+             V_2=V_0+expansion
+             CYCLE
+          END IF
+          ! Prevent discontinuous changes of the adaptive mesh from
+          ! dominating small outlet residuals. Recheck the upper bound.
+          IF (.NOT.reuse_mesh.AND.V_2-V_0<1.D-3*V_0) THEN
+             reuse_mesh=.TRUE.
+             verify_high=.TRUE.
+             expansion=V_2-V_0
+             WRITE(*,*) 'Reference grid for shooting',node_count
+             CYCLE
+          END IF
        ELSE
+          verify_high=.FALSE.
           V_2=V_1
        END IF
 
-       check_flow_rate = zeta==zN .AND. (V_2-V_0)<=eps_conv*V_0 .AND. &
-            ((ABS(r_p-p_out)<=eps_conv*p_out .AND. mach<=1.D0+mach_tol) .OR. &
-             (ABS(mach-1.D0)<=mach_tol .AND. r_p>=p_out))
+       check_flow_rate = (V_2-V_0)<=eps_conv*V_0 .AND. &
+            accepted_p>=p_out .AND. accepted_mach<=1.D0 .AND. &
+            (accepted_p-p_out<=eps_conv*p_out .OR. 1.D0-accepted_mach<=mach_tol)
        IF (check_flow_rate) WRITE(*,*) 'Outlet residuals (dV/V, dP/P, Mach-1)', &
-            (V_2-V_0)/V_0, (r_p-p_out)/p_out, mach-1.D0
+            (V_2-V_0)/V_0, (accepted_p-p_out)/p_out, accepted_mach-1.D0
        IF ( verbose_level .GE. 1 ) READ(*,*)
 
     END DO
@@ -287,9 +319,9 @@ CONTAINS
     ! --- Integrate again with the found value of u_inlet saving the output -----
 
     flag_output = .TRUE.
-    zeta_exit = zeta
-    accepted_p = r_p
-    accepted_mach = mach
+    reuse_mesh=accepted_mesh
+    zeta_exit = zN
+    V_1 = V_0
     u_inlet = V_1
 
     CALL init_steady( u_inlet , qp )
@@ -303,11 +335,13 @@ CONTAINS
          extrap_z_mach , extrap_flag , r_p_1 , r_p_2 , mach )
 
     r_p=MIN(r_p_1,r_p_2)
-    IF (zeta/=zN.OR.extrap_flag>=5.OR. &
+    IF (zeta/=zN.OR..NOT.increase_flow_rate.OR. &
          .NOT.(ABS(r_p-accepted_p)<=1.D-9*accepted_p.AND.ABS(mach-accepted_mach)<=1.D-9)) &
          ERROR STOP 'Saved profile differs from accepted shooting trial'
     WRITE(*,*) 'Saved outlet (pressure, Mach)',r_p,mach
 
+    reuse_mesh=.FALSE.
+    IF (ALLOCATED(nodes)) DEALLOCATE(nodes)
   END SUBROUTINE steady_shooting
 
   !******************************************************************************
@@ -366,7 +400,7 @@ CONTAINS
 
     USE parameters, ONLY : shooting
 
-    USE parameters, ONLY : tol_abs , tol_rel, n_gas, dz_limit
+    USE parameters, ONLY : step_tol, n_gas, dz_limit
 
     IMPLICIT NONE
 
@@ -420,8 +454,9 @@ CONTAINS
 
     REAL*8 ::  melt_viscosity_half2, melt_viscosity_full, melt_viscosity_qp
 
-    REAL*8 :: edge, htry, remaining, hleft, hright, gleft, gright, frac, gnow
-    INTEGER :: block, event_iter, step_budget
+    REAL*8 :: remaining, hleft, hright, gleft, gright, frac, gnow
+    INTEGER :: event_iter, step_budget, target
+    REAL*8 :: proposed, local_tol
     REAL*8 :: u_1_old
 
     INTEGER :: counter
@@ -436,10 +471,19 @@ CONTAINS
     dz_max = ( zN - z0 ) / comp_cells
 
     IF (dz_limit>0.D0) dz_max=MIN(dz_max,dz_limit)
-    block=1
+    IF (.NOT.(step_tol>0.D0.AND.step_tol<1.D0)) ERROR STOP 'Invalid STEP_TOL'
     step_budget=10*comp_cells
     step_budget=MAX(step_budget,10*CEILING((zN-z0)/dz_max))
     dz = dz_max
+    IF (shooting.AND..NOT.reuse_mesh) THEN
+       IF (.NOT.ALLOCATED(nodes)) ALLOCATE(nodes(step_budget))
+       event_node=0
+       node_count=0
+    END IF
+    ! Leave headroom for nearby inlet velocities when building the grid.
+    local_tol=step_tol
+    IF (shooting.AND..NOT.reuse_mesh) local_tol=0.75D0*step_tol
+    target=1
 
     IF ( verbose_level .GE. 1 ) THEN
 
@@ -512,22 +556,23 @@ CONTAINS
 
        END IF
 
-       ! Anchor successive bisections to the same spatial intervals across
-       ! shooting trials. Approach the vent with at least five refinements
-       ! of the maximum step. The error test can refine further.
-       edge=MIN(zN,z0+block*dz_max)
-       IF (edge-zeta_old<=16*SPACING(zeta_old)) THEN
-          block=block+1
-          edge=MIN(zN,z0+block*dz_max)
+       ! Bound the step near the vent and land exactly on the outlet.
+       remaining=zN-zeta_old
+       dz=MIN(dz,MAX(dz_max/32.D0,0.05D0*remaining))
+       IF (reuse_mesh) THEN
+          ! A rejected step can add nodes. Relocate fragmentation from
+          ! scratch, then resume at the next downstream mesh point.
+          DO WHILE (target<=node_count)
+             IF (nodes(target)-zeta_old>16*SPACING(zeta_old)) EXIT
+             target=target+1
+          END DO
+          IF (target<=node_count) THEN
+             dz=MIN(dz_max,nodes(target)-zeta_old)
+             IF (target==event_node) dz=MIN(remaining,event_step)
+          END IF
        END IF
-       remaining=edge-zeta_old
-       htry=dz_max
-       DO WHILE (htry>MIN(dz*1.001D0,MAX(dz_max/32.D0,0.05D0*(zN-zeta_old))))
-          htry=0.5D0*htry
-       END DO
-       dz=MIN(htry,remaining)
-       ! Avoid an artificial last step of a few ulps for non-binary grid spacings.
-       IF (remaining-htry<=16*SPACING(edge)) dz=remaining
+       IF (remaining-dz<=16*SPACING(zN)) dz=remaining
+       proposed=dz
        hleft=0.D0
        hright=0.D0
        event_iter=0
@@ -706,7 +751,7 @@ CONTAINS
              ! -------- compare the solutions obtained with dz and twice dz/2 ---
              
              check_error = MAXVAL(ABS( qp_full(1:n_vars) -                      &
-                  qp_half2(1:n_vars) ) / ( tol_abs + tol_rel *                  &
+                  qp_half2(1:n_vars) ) / ( local_tol + local_tol *                &
                   MAX( ABS( qp_full(1:n_vars) ) ,                               &
                   ABS( qp_half2(1:n_vars) ) ) ) ) 
 
@@ -802,8 +847,7 @@ CONTAINS
              ! --- and exit from the search loop
 
              ! First-order step doubling: local error scales approximately as dz**2.
-             coeff_z=MERGE(2.D0,1.D0,check_error<0.20D0)
-             IF (dz==remaining.AND.dz<htry) coeff_z=MAX(coeff_z,htry/dz)
+             coeff_z=MIN(2.D0,0.85D0/SQRT(MAX(check_error,1.D-12)))
 
              ! evaluate the slope of the solution for the guess at the next step
 
@@ -836,7 +880,13 @@ CONTAINS
 
              hleft=0.D0
              hright=0.D0
-             dz=0.5D0*dz
+             IF (reuse_mesh.AND.verbose_level>0) WRITE(*,*) "Refining reference grid",zeta_old,dz,check_error
+             IF (check_convergence) THEN
+                dz=dz*MAX(0.1D0,0.85D0/SQRT(check_error))
+             ELSE
+                dz=0.5D0*dz
+             END IF
+             proposed=dz
              fluxes_old = fluxes_temp
              nh_terms_old = nh_terms_temp
 
@@ -859,6 +909,16 @@ CONTAINS
 
        ! Save the adaptive grid without changing the boundary test used
        ! during shooting. Prescribed-velocity runs retain their own test.
+       IF (shooting.AND..NOT.reuse_mesh) THEN
+          node_count=node_count+1
+          nodes(node_count)=zeta
+          IF (hright>0.D0) THEN
+             event_node=node_count
+             event_step=proposed
+          END IF
+       ELSE IF (reuse_mesh.AND.hright>0.D0.AND.target==event_node) THEN
+          target=target+1
+       END IF
        IF (flag_output) CALL output_steady(zeta,qp,radius)
 
        ! ----- Update the integration step with the coefficient coeff_z ---------
@@ -1006,7 +1066,10 @@ CONTAINS
           row=MAX(MAXVAL(ABS(jac),DIM=2),ABS(f),ABS(fluxes_old),TINY(1.d0))
           ! Equation units belong to fluxes, not primitive variables.
           tol=1.d-9*MAX(ABS(fluxes_old),MIN(ABS(f),row),1.d-10)
-          tol(idx_mix_mass_eqn)=1.d-11*MAX(ABS(fluxes_old(idx_mix_mass_eqn)),1.d-10)
+          ! Bound accumulated continuity residuals even on very fine grids.
+          ! Allocate a relative budget proportional to the distance advanced.
+          tol(idx_mix_mass_eqn)=MIN(1.d-11,1.d-8*dz/(zN-z0))* &
+               MAX(ABS(fluxes_old(idx_mix_mass_eqn)),1.d-10)
        END IF
        IF (ALL(ABS(f)<=tol)) EXIT
        floor_f=MATMUL(ABS(jac),4.d0*SPACING(x))

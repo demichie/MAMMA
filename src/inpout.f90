@@ -36,7 +36,7 @@ MODULE inpout
   USE init, ONLY : T_in , p1_in , delta_p_in , p_out , u1_in
   USE constitutive, ONLY : x_ex_dis_in
   USE parameters, ONLY : shooting
-  USE parameters, ONLY : eps_conv, dz_limit, mach_tol
+  USE parameters, ONLY : eps_conv, dz_limit, mach_tol, step_tol
 
   ! -- Variables for the namelist EXSOLVED_GAS_PARAMETERS
   USE constitutive, ONLY : rho0_g , cv_g , gamma_g , T0_g ,                     &
@@ -137,7 +137,7 @@ MODULE inpout
   NAMELIST / phases_parameters / n_gas , n_cry
 
   NAMELIST / steady_boundary_conditions / T_in , p1_in , delta_p_in ,           &
-       x_ex_dis_in , p_out , u1_in , eps_conv, shooting, dz_limit, mach_tol
+       x_ex_dis_in , p_out , u1_in , eps_conv, shooting, dz_limit, mach_tol, step_tol
 
   NAMELIST / exsolved_gas_parameters / gas_law, Pc_g , Tc_g , cv_g , gamma_g ,  &
        rho0_g , T0_g , bar_e_g , s0_g, visc_2 , alfa2_lat_thr , perm0

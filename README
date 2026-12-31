@@ -37,10 +37,20 @@ an initial estimate. A missing or nonpositive estimate starts at 1 m/s.
 With SHOOTING=F the solver uses the specified inlet velocity directly.
 
 In STEADY_BOUNDARY_CONDITIONS, DZ_LIMIT optionally caps the adaptive
-step in metres. EPS_CONV controls the relative inlet velocity bracket
-and the relative pressure residual at the outlet. For choked flow,
-MACH_TOL sets the absolute tolerance around Mach 1 (default 0.001)
-and the outlet pressure must be at least P_OUT.
+step in metres. STEP_TOL (default 0.001) bounds the maximum difference
+between one full and two half steps, divided componentwise by
+1 + max(abs(full), abs(two halves)). This is a local error indicator.
+To study spatial refinement, halve DZ_LIMIT and divide STEP_TOL by
+four for each level, keeping the shooting tolerances fixed.
+
+With SHOOTING=T the solver builds the mesh with 75% of STEP_TOL.
+During the final bisections it reuses a subcritical reference mesh,
+rechecking the upper bracket, the local errors and fragmentation.
+The accepted inlet velocity is the lower endpoint. The relative
+bracket must be within EPS_CONV. At the outlet the smaller pressure
+must be at least P_OUT and Mach must not exceed one. In addition,
+either the relative pressure excess must be within EPS_CONV or the
+Mach deficit must be within MACH_TOL (default 0.001).
 
 For tabulated geometry, RADIUS_MODEL accepts external, external_c1 and
 external_c2. The PARICUTIN regression inputs use external_c2.
