@@ -99,7 +99,9 @@ CONTAINS
     REAL*8 :: V_temp, failed_upper, accepted_p, accepted_mach
     LOGICAL :: have_low, have_high, flag_output
     LOGICAL :: verify_high, accepted_mesh
-    REAL*8 :: expansion
+    REAL*8 :: expansion, retry_velocity
+    INTEGER :: rebuilds
+    LOGICAL :: rebuilding
     INTEGER :: attempt
     REAL*8 :: initial_mass_flow_rate, final_mass_flow_rate
 
@@ -244,6 +246,8 @@ CONTAINS
     check_flow_rate = .FALSE.
     verify_high=.FALSE.
     accepted_mesh=.FALSE.
+    rebuilding=.FALSE.
+    rebuilds=0
 
     iter = 0
 
@@ -251,10 +255,21 @@ CONTAINS
 
        iter = iter + 1
 
-       V_1 = 0.5D0 * ( V_0 + V_2 )
-       IF (verify_high) V_1=V_2
-       IF (V_1<=V_0.OR.(V_1==V_2.AND..NOT.verify_high).OR.iter>80) &
-            ERROR STOP 'Shooting bracket exhausted without meeting the outlet condition'
+       IF (iter>120) ERROR STOP 'Shooting iteration limit reached'
+       ! Once the bracket is at roundoff, more bisections cannot resolve
+       ! a jump in the discrete outlet residual. Rebuild both endpoints.
+       IF (.NOT.rebuilding.AND..NOT.verify_high.AND. &
+            V_2-V_0<=64.D0*SPACING(V_0)) THEN
+          WRITE(*,*) 'Unresolved outlet on reference mesh',V_0,V_2,accepted_p,accepted_mach
+          CALL restart_mesh(V_0)
+       END IF
+       IF (rebuilding) THEN
+          V_1=retry_velocity
+       ELSE IF (verify_high) THEN
+          V_1=V_2
+       ELSE
+          V_1=0.5D0*(V_0+V_2)
+       END IF
 
        WRITE(*,*) '********* V_inlet = ',V_1,'********** iter = ', iter
        WRITE(*,*) 'V_0 = ',V_0,' V_1 = ',V_1,' V_2 = ',V_2
@@ -275,12 +290,28 @@ CONTAINS
        CALL integrate_equations( qp , flag_output , extrap_z , extrap_z_p ,     &
             extrap_z_mach , extrap_flag , r_p_1 , r_p_2 , mach )
 
-       IF (extrap_flag>=5) ERROR STOP 'Integration stalled inside the shooting bracket'
+       IF (extrap_flag>=5) THEN
+          WRITE(*,*) 'Stalled integration (V, z, p1, Mach, flag)',V_1,zeta,r_p_1,mach,extrap_flag
+          IF (rebuilding) ERROR STOP 'Integration stalled on a fresh adaptive mesh'
+          CALL restart_mesh(V_1)
+          CYCLE
+       END IF
        CALL update_radius(zeta)
        final_mass_flow_rate = REAL(rho_mix * u_mix)*pi*radius*radius
        WRITE(*,*) 'Initial mass flow rate = ',initial_mass_flow_rate,' kg/s'
        WRITE(*,*) 'Final mass flow rate   = ',final_mass_flow_rate,' kg/s'
        WRITE(*,*) 'Trial (z, p1, p2, Mach)',zeta,r_p_1,r_p_2,mach
+       IF (rebuilding) THEN
+          ! The old sign information belonged to a different grid. Find
+          ! a fresh subcritical trajectory and recheck the upper bound.
+          IF (.NOT.increase_flow_rate) THEN
+             retry_velocity=MAX(0.5D0*V_1,V_1-expansion)
+             expansion=2.D0*expansion
+             CYCLE
+          END IF
+          V_2=V_1+expansion
+          rebuilding=.FALSE.
+       END IF
        ! Keep the admissible endpoint even when the last trial stopped
        ! below the vent. Never save a supercritical or underpressure trial.
        IF (increase_flow_rate) THEN
@@ -295,7 +326,7 @@ CONTAINS
           END IF
           ! Prevent discontinuous changes of the adaptive mesh from
           ! dominating small outlet residuals. Recheck the upper bound.
-          IF (.NOT.reuse_mesh.AND.V_2-V_0<1.D-3*V_0) THEN
+          IF (.NOT.reuse_mesh.AND.(V_2-V_0<1.D-3*V_0.OR.rebuilds>0)) THEN
              reuse_mesh=.TRUE.
              verify_high=.TRUE.
              expansion=V_2-V_0
@@ -342,6 +373,21 @@ CONTAINS
 
     reuse_mesh=.FALSE.
     IF (ALLOCATED(nodes)) DEALLOCATE(nodes)
+  CONTAINS
+
+    SUBROUTINE restart_mesh(velocity)
+      REAL*8, INTENT(IN) :: velocity
+
+      rebuilds=rebuilds+1
+      IF (rebuilds>2) ERROR STOP 'Cannot resolve outlet after rebuilding the shooting mesh'
+      retry_velocity=velocity
+      expansion=MAX(V_2-V_0,eps_conv*velocity,128.D0*SPACING(velocity))
+      reuse_mesh=.FALSE.
+      verify_high=.FALSE.
+      rebuilding=.TRUE.
+      WRITE(*,*) 'Rebuilding shooting mesh at inlet velocity',velocity
+    END SUBROUTINE restart_mesh
+
   END SUBROUTINE steady_shooting
 
   !******************************************************************************
@@ -1440,7 +1486,7 @@ CONTAINS
 
        IF ( verbose_level .GE. -1 ) THEN
 
-          WRITE(*,*) 'Dissolved gas Conditions reached before the exit' 
+          WRITE(*,*) 'Small step with dissolved gas below inlet value (z, dz)',zeta,zeta-zeta_old
 
        END IF
 

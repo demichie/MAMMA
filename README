@@ -46,6 +46,10 @@ four for each level, keeping the shooting tolerances fixed.
 With SHOOTING=T the solver builds the mesh with 75% of STEP_TOL.
 During the final bisections it reuses a subcritical reference mesh,
 rechecking the upper bracket, the local errors and fragmentation.
+If a trial stalls during bisection, the solver retries the same velocity
+on a fresh adaptive grid. It also rebuilds the grid when the bracket
+reaches roundoff without resolving the outlet condition. Both bounds
+must be established again. At most two rebuilds are allowed.
 The accepted inlet velocity is the lower endpoint. The relative
 bracket must be within EPS_CONV. At the outlet the smaller pressure
 must be at least P_OUT and Mach must not exceed one. In addition,
