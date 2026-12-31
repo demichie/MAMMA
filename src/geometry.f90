@@ -36,7 +36,9 @@ MODULE geometry
   !> - 'trans1'          => two equivalent radii and a transition zone, constant eccentricity
   !> - 'trans2'          => a zone with high equivalent radius, constant eccentricity 
   !> - 'trans3'          => constant equivalent radius in lower portion and linearly variable upper portion, constant eccentricity
-  !> - 'external'        => equivalent radius profile read from external file, constant eccentricity
+  !> - 'external'        => linear interpolation of external radius and eccentricity
+  !> - 'external_c1'     => monotone cubic Hermite interpolation
+  !> - 'external_c2'     => monotone quintic Hermite interpolation
   !> - 'linear_eccen'	 => constant equivalent radius, linear change in eccentricity
   !> - 'trans1_eccen'    => constant equivalent radius, two eccentricities and a transitional zone
   !> - 'trans4_eccen'    => constant minimum semi-axis, two eccentricities and a transitional zone
@@ -188,7 +190,7 @@ CONTAINS
        
        eccen_stag(1:comp_interfaces) = eccen_fixed       
 
-    CASE ( 'external' )
+    CASE ( 'external','external_c1','external_c2' )
        
        OPEN( UNIT=10, FILE='DataRadius.txt' )
        
@@ -201,13 +203,13 @@ CONTAINS
        CLOSE(10)
 
        OPEN( UNIT=10, FILE='DataEccentricity.txt' )
-       
+
        DO j=1,comp_interfaces
-          
+
           READ(10,*) eccen_stag(j)
-          
+
        END DO
-       
+
        CLOSE(10)
 
     CASE ( 'linear_eccen' )
@@ -270,12 +272,52 @@ CONTAINS
 
   END SUBROUTINE init_grid
 
+  ! Shared, limited slopes preserve monotonicity and vanish next to plateaus.
+  REAL*8 FUNCTION node_slope(y,k)
+    REAL*8, INTENT(IN) :: y(:)
+    INTEGER, INTENT(IN) :: k
+    REAL*8 :: left,right
+    node_slope=0.D0
+    IF (k<=1 .OR. k>=SIZE(y)) RETURN
+    left=(y(k)-y(k-1))/(z_stag(k)-z_stag(k-1))
+    right=(y(k+1)-y(k))/(z_stag(k+1)-z_stag(k))
+    IF (left*right>0.D0) node_slope=SIGN(MIN(ABS(left),ABS(right)),left)
+  END FUNCTION node_slope
+
+  SUBROUTINE profile_value(y,k,x,value,slope)
+    REAL*8, INTENT(IN) :: y(:),x
+    INTEGER, INTENT(IN) :: k
+    REAL*8, INTENT(OUT) :: value,slope
+    REAL*8 :: h,delta,m0,m1,a,b,c
+    h=z_stag(k+1)-z_stag(k)
+    delta=y(k+1)-y(k)
+    m0=h*node_slope(y,k)
+    m1=h*node_slope(y,k+1)
+    IF (radius_model=='external_c2') THEN
+       ! Quintic Hermite with zero curvature at both ends.
+       a=10.D0*delta-6.D0*m0-4.D0*m1
+       b=-15.D0*delta+8.D0*m0+7.D0*m1
+       c=6.D0*delta-3.D0*(m0+m1)
+       value=y(k)+x*(m0+x*x*(a+x*(b+x*c)))
+       slope=(m0+x*x*(3.D0*a+x*(4.D0*b+5.D0*c*x)))/h
+    ELSE
+       a=3.D0*delta-2.D0*m0-m1
+       b=-2.D0*delta+m0+m1
+       value=y(k)+x*(m0+x*(a+x*b))
+       slope=(m0+x*(2.D0*a+3.D0*b*x))/h
+    END IF
+    IF (x==1.D0) THEN
+       value=y(k+1)
+       slope=m1/h
+    END IF
+  END SUBROUTINE profile_value
+
   SUBROUTINE update_radius(zeta)
 
     IMPLICIT NONE
 
     REAL*8, INTENT(IN) :: zeta
-    REAL*8 :: coeff_interp , eccen_aux1 , eccen_aux2
+    REAL*8 :: coeff_interp , eccen_aux1 , eccen_aux2, dr, de
     INTEGER :: j , z_idx
 
     z_idx = 1
@@ -288,16 +330,18 @@ CONTAINS
 
     ! zeta is between z_stag(j) and z_stag(j+1)
     
-    coeff_interp = ( zeta - z_stag( z_idx ) ) / ( z_stag( z_idx + 1 ) - z_stag( z_idx ) )  
+    coeff_interp = ( zeta - z_stag( z_idx ) ) / ( z_stag( z_idx + 1 ) - z_stag( z_idx ) )
 
-    radius = coeff_interp * radius_stag( z_idx + 1 ) + ( 1.D0 - coeff_interp ) *        &
-         radius_stag( z_idx )
-
-    d_qradius = 2.D0 * radius * ( radius_stag( z_idx + 1 ) - radius_stag( z_idx ) ) / ( z_stag( z_idx + 1 ) - z_stag( z_idx ) )  
-
-    eccen_aux1 = coeff_interp * eccen_stag( z_idx + 1 ) + ( 1.D0 - coeff_interp ) *          &
-         eccen_stag(z_idx)
-
+    IF (radius_model=='external_c1'.OR.radius_model=='external_c2') THEN
+       CALL profile_value(radius_stag,z_idx,coeff_interp,radius,dr)
+       CALL profile_value(eccen_stag,z_idx,coeff_interp,eccen_aux1,de)
+       d_qradius=2.D0*radius*dr
+    ELSE
+       radius = coeff_interp * radius_stag(z_idx+1) + (1.D0-coeff_interp) * radius_stag(z_idx)
+       d_qradius = 2.D0 * radius * (radius_stag(z_idx+1)-radius_stag(z_idx)) / &
+            (z_stag(z_idx+1)-z_stag(z_idx))
+       eccen_aux1 = coeff_interp * eccen_stag(z_idx+1) + (1.D0-coeff_interp) * eccen_stag(z_idx)
+    END IF
     eccen_aux2 = (1.D0 - eccen_aux1 ** 2.D0) ** (0.5D0)
 
     f_eccen_a =  ( 3.D0 * (1.D0 + eccen_aux2 ) - ((3.D0 + eccen_aux2) *  &

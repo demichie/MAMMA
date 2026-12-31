@@ -1,14 +1,49 @@
-To compile:
+Build MAMMA with gfortran, BLAS and LAPACK from the repository root
 
-./configure
-make
-make install
+    ./configure --prefix="$PWD"
+    make
+    make install
 
+Run bin/MAMMA from the directory containing conduit_solver.inp and any
+auxiliary files. For example, from the repository root run
 
-The executable is copied in the bin folder
-To test the code copy the executable in the EXAMPLES folder and:
+    (cd EXAMPLES/Method_Of_Moments && ../../bin/MAMMA)
 
-./MAMMA
+Contributions
+-------------
+
+See CONTRIBUTI_MAMMA.md for the model extensions by Álvaro Aravena Ponce
+and the subsequent changes to the numerical solver and regression tests.
+
+Regression tests
+----------------
+
+Run all nine cases or select individual names with Python 3
+
+    python3 EXAMPLES/verifica_originali/regressione.py
+    python3 EXAMPLES/verifica_originali/regressione.py SHV ST_9 ST_10 ST_11
+
+Tests use the current example inputs in temporary directories. Set MAMMA
+to an absolute executable path to test a different build. The checks cover
+mass flux along the conduit, the outlet condition, fragmentation and
+agreement between the profiles and output summaries. Additional crystal
+balance and grid checks are described in EXAMPLES/verifica_originali/momenti/README.md.
+
+Steady solver
+-------------
+
+The scaled Newton solver is used automatically. With SHOOTING=T, U1_IN is
+an initial estimate. A missing or nonpositive estimate starts at 1 m/s.
+With SHOOTING=F the solver uses the specified inlet velocity directly.
+
+In STEADY_BOUNDARY_CONDITIONS, DZ_LIMIT optionally caps the adaptive
+step in metres. EPS_CONV controls the relative inlet velocity bracket
+and the relative pressure residual at the outlet. For choked flow,
+MACH_TOL sets the absolute tolerance around Mach 1 (default 0.001)
+and the outlet pressure must be at least P_OUT.
+
+For tabulated geometry, RADIUS_MODEL accepts external, external_c1 and
+external_c2. The PARICUTIN regression inputs use external_c2.
 
 A Matlab script (plot_solution.m) is provided in the PLOTTING_SCRIPTS folder to plot the results.
 

@@ -89,7 +89,7 @@ MODULE parameters
   !> - 'GFORCE '   => gforce scheme;
   !> - 'KT'        => Kurganov and Tadmor semidiscrete scheme;
   !> .
-  CHARACTER( LEN = 20 ) :: solver_scheme     
+  CHARACTER( LEN = 20 ) :: solver_scheme
 
   REAL*8 :: theta	!< Van Leer limiter parameter
   REAL*8 :: t_start	!< initial time for the run
@@ -123,7 +123,7 @@ MODULE parameters
   !> - F   => the code solve for crystals volume fraction only
   !> .
   LOGICAL :: moments_flag
-  
+
   !> Residual for the convergence of the shooting method. The solution is 
   !> accepted if one of these conditions is satisfied:
   !> - ( P_exit - P_out ) / P_out < eps_conv
@@ -131,6 +131,8 @@ MODULE parameters
   !> - ( Mass_flow_rate_exit - Mass_flow_rate ) < eps_conv
   !> .
   REAL*8 :: eps_conv
+  ! Scaled solver: optional spatial cap in metres and absolute sonic residual.
+  REAL*8 :: dz_limit = 0.D0, mach_tol = tol_rel
 
   !> Flag for the preconditioning
   !> - T      => evaluate the preconditioning

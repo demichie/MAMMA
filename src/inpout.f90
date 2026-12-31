@@ -36,7 +36,7 @@ MODULE inpout
   USE init, ONLY : T_in , p1_in , delta_p_in , p_out , u1_in
   USE constitutive, ONLY : x_ex_dis_in
   USE parameters, ONLY : shooting
-  USE parameters, ONLY : eps_conv
+  USE parameters, ONLY : eps_conv, dz_limit, mach_tol
 
   ! -- Variables for the namelist EXSOLVED_GAS_PARAMETERS
   USE constitutive, ONLY : rho0_g , cv_g , gamma_g , T0_g ,                     &
@@ -59,8 +59,8 @@ MODULE inpout
 
   ! -- Variables for the namelist LITHICS_PARAMETERS
   USE constitutive, ONLY : rho0_l , C0_l , cv_l , gamma_l , p0_l , T0_l ,       &
-       bar_e_l , bar_p_l , s0_l 
-       
+       bar_e_l , bar_p_l , s0_l
+
   USE equations, ONLY :  total_lithics_flux , min_z_lithics_influx ,            &
        max_z_lithics_influx , T_l
 
@@ -105,9 +105,9 @@ MODULE inpout
   CHARACTER( LEN = 50 ) :: input_file         !< Name of the file with the run parameters
   CHARACTER( LEN = 50 ) :: output_q_file      !< Name of the output files
   CHARACTER( LEN = 50 ) :: output_p_file      !< Name of the output files
-  CHARACTER( LEN = 50 ) :: steady_p_file      !< Name of the steady output file 
-  CHARACTER( LEN = 50 ) :: steady_q_file      !< Name of the steady output file 
-  CHARACTER( LEN = 50 ) :: exit_file          !< Name of the steady output file 
+  CHARACTER( LEN = 50 ) :: steady_p_file      !< Name of the steady output file
+  CHARACTER( LEN = 50 ) :: steady_q_file      !< Name of the steady output file
+  CHARACTER( LEN = 50 ) :: exit_file          !< Name of the steady output file
 
   INTEGER, PARAMETER :: input_unit = 7            !< Input data unit
   INTEGER, PARAMETER :: backup_unit = 8           !< Backup input data unit
@@ -137,7 +137,7 @@ MODULE inpout
   NAMELIST / phases_parameters / n_gas , n_cry
 
   NAMELIST / steady_boundary_conditions / T_in , p1_in , delta_p_in ,           &
-       x_ex_dis_in , p_out , u1_in , eps_conv, shooting
+       x_ex_dis_in , p_out , u1_in , eps_conv, shooting, dz_limit, mach_tol
 
   NAMELIST / exsolved_gas_parameters / gas_law, Pc_g , Tc_g , cv_g , gamma_g ,  &
        rho0_g , T0_g , bar_e_g , s0_g, visc_2 , alfa2_lat_thr , perm0
@@ -172,7 +172,7 @@ MODULE inpout
  
   NAMELIST / relaxation_parameters / drag_funct_model ,                         &
        log10_drag_funct_coeff , p_relax_model , log10_tau_p_coeff ,             &
-       log10_tau_c , log10_tau_d 
+       log10_tau_c , log10_tau_d
 
   NAMELIST / bubbles_parameters / bubble_number_density
 
@@ -339,12 +339,13 @@ CONTAINS
     s0_m = 0.0000000000000000  
 
     ! lithic parameters
-    rho0_l = 2300.0000000000000  
-    c0_l = 2000.0000000000000    
-    cv_l = 1200.0000000000000    
-    gamma_l = 2.3    
-    p0_l = 100000000.00000000  
+    rho0_l = 2300.0000000000000
+    c0_l = 2000.0000000000000
+    cv_l = 1200.0000000000000
+    gamma_l = 2.3
+    p0_l = 100000000.00000000
     s0_l = 0.0000000000000000
+    bar_e_l = 0.D0
     total_lithics_flux = 0.0000000000000000
     min_z_lithics_influx = 1000.0000000000000000
     max_z_lithics_influx = 2000.0000000000000000
@@ -365,7 +366,7 @@ CONTAINS
     frag_thr = 0.60D+0
     g_inf = 3.00D+10
     frag_sr_thr = 0.01
-    
+
     ! Inizialization of the Variables for the namelist external_water_parameters 
     total_water_influx = 0.D0
     min_z_influx = 0.D0
@@ -391,8 +392,6 @@ CONTAINS
     log10_tau_c_init = 4.0D0
     drag_funct_coeff = 10.D0 ** log10_drag_funct_coeff
     tau_p_coeff = 10.D0 ** log10_tau_p_coeff
-    tau_d(1:n_gas) = 10.D0 ** log10_tau_d
-    tau_c(1:n_cry) = 10.D0 ** log10_tau_c(1:n_cry)
 
     ! Forchheimer (Eq. 16 Degruyter et al. 2012)
     log10_bubble_number_density = 15.0D0   
@@ -495,12 +494,12 @@ CONTAINS
        S0_M = 0.0000000000000000
 
        ! LITHICS_PARAMETERS
-       RHO0_L = 2500.0000000000000     
-       C0_L = 1366.2740410693600     
-       CV_L = 707.00000000000000     
-       GAMMA_L = 2.0899999999999999     
-       P0_L = 140000000.00000000     
-       BAR_E_L = 0.0000000000000000     
+       RHO0_L = 2500.0000000000000
+       C0_L = 1366.2740410693600
+       CV_L = 707.00000000000000
+       GAMMA_L = 2.0899999999999999
+       P0_L = 140000000.00000000
+       BAR_E_L = 0.0000000000000000
        S0_L = 0.0000000000000000
        TOTAL_LITHICS_FLUX = 0.0000000000000000
        MIN_Z_LITHICS_INFLUX = 1000.0000000000000000
@@ -561,7 +560,7 @@ CONTAINS
        WRITE(input_unit, crystals_parameters )
 
        WRITE(input_unit, melt_parameters )
-       
+
        WRITE(input_unit, lithics_parameters )
 
        WRITE(input_unit, viscosity_parameters )
@@ -587,6 +586,16 @@ CONTAINS
     END IF
 
   END SUBROUTINE init_param
+
+  SUBROUTINE read_run_parameters(ios)
+      INTEGER, INTENT(OUT) :: ios
+      ! Accept the obsolete switch in archived inputs only. Newton is always scaled.
+      LOGICAL :: scaled_newton
+      NAMELIST /run_parameters/ run_name, verbose_level, ext_water_flag, &
+           lateral_degassing_flag, explosive_flag, method_of_moments_flag, scaled_newton
+      READ(input_unit, run_parameters, IOSTAT=ios)
+  END SUBROUTINE read_run_parameters
+
 
   !******************************************************************************
   !> \brief Read the input file
@@ -630,13 +639,13 @@ CONTAINS
     
     INTEGER :: ios
     
-    REAL*8, ALLOCATABLE :: cry_init_ss_all(:,:)
+
 
     OPEN(input_unit,FILE=input_file,STATUS='old')
 
     ! ------- READ run_parameters NAMELIST --------------------------------------
 
-    READ(input_unit, run_parameters , IOSTAT = ios )
+    CALL read_run_parameters(ios)
 
     IF ( ios .NE. 0 ) THEN
        
@@ -707,53 +716,39 @@ CONTAINS
 
        ALLOCATE( T_s(n_cry) , T_m(n_cry) , T_u(n_cry) , U_m(n_cry), M0_cry_in(n_cry) )
        ALLOCATE( T_i(n_cry) , I_m(n_cry) ,  M_nucleus_in(n_cry) , M_nucleus(n_cry) )
-       ALLOCATE( cry_init_solid_solution(100, n_cry), cry_current_solid_solution(100, n_cry) )
-       ALLOCATE( wt_components_fit(100) , rhoB_components(100) , sum_rhoB_components(n_cry) )
-       ALLOCATE( wt_components_init(100) , rel_cry_components(100, n_cry) )
-       
+       ! AbAnDi uses three components, stored column-wise for each phase.
+       ALLOCATE( cry_init_solid_solution(3,n_cry), sum_rhoB_components(n_cry) )
+       cry_init_solid_solution=0.D0
+       n_components=0
+       n_mom=0
+       M0_cry_in=0.D0
+       M_nucleus_in=0.D0
+       U_m=0.D0
+       I_m=0.D0
+
        READ(input_unit, method_of_moments_parameters , IOSTAT = ios )
 
-       ALLOCATE( cry_init_ss_all(n_components, n_cry) )
-       
+       IF (ios/=0) ERROR STOP 'Invalid METHOD_OF_MOMENTS_PARAMETERS'
+       IF (n_mom<2) ERROR STOP 'At least two mass moments are required'
+       IF (n_cry/=2.OR.n_components/=3) ERROR STOP 'AbAnDi requires two crystal phases and three components'
+       IF (ANY(M0_cry_in<=0.D0).OR.ANY(M_nucleus_in<=0.D0)) ERROR STOP 'Invalid seed mass'
+       IF (ANY(cry_init_solid_solution<0.D0)) ERROR STOP 'Negative initial crystal composition'
        DO i=1,n_cry
-
-          DO j=1,n_components
-          
-             cry_init_ss_all(j,i) = cry_init_solid_solution((i-1) * n_components + j,1)
-
-          END DO
-
-          cry_init_ss_all(:,i) = cry_init_ss_all(:,i) / SUM(cry_init_ss_all(:,i))
-
+          IF (SUM(cry_init_solid_solution(:,i))<=0.D0) ERROR STOP 'Missing initial crystal composition'
+          cry_init_solid_solution(:,i) = cry_init_solid_solution(:,i) / SUM(cry_init_solid_solution(:,i))
        END DO
 
-       DEALLOCATE( cry_init_solid_solution, cry_current_solid_solution, wt_components_fit)
-       DEALLOCATE( rhoB_components, wt_components_init,  rel_cry_components)
-
-       ALLOCATE( cry_init_solid_solution(n_components, n_cry), cry_current_solid_solution(n_components, n_cry) )
+       ALLOCATE( cry_current_solid_solution(n_components, n_cry) )
        ALLOCATE( wt_components_fit(n_components) , rhoB_components(n_components) )
        ALLOCATE( wt_components_init(n_components) , rel_cry_components(n_components, n_cry) )
        ALLOCATE( wt_oxide_components( 12, n_components ) )
 
-       cry_init_solid_solution = cry_init_ss_all
 
        CALL read_fit
 
-       IF ( ios .NE. 0 ) THEN
-          
-          WRITE(*,*) 'IOSTAT=',ios
-          WRITE(*,*) 'ERROR: problem with namelist METHOD_OF_MOMENTS_PARAMETERS'
-          WRITE(*,*) 'Please check the input file'
-          STOP
-          
-       ELSE
-       
-          ALLOCATE( mom_cry( 1 : n_cry, 0 : n_mom - 1 , 1 : 2) )
-          ALLOCATE( growth_mom( 1 : n_cry , 0 : n_mom - 1 , 1 : 2) )
-          WRITE(*,*) 'Solving for ',n_mom,' moments for each crystal phase'          
-          REWIND(input_unit)
-          
-       END IF
+       ALLOCATE( mom_cry(1:n_cry,0:n_mom-1,1:2), growth_mom(1:n_cry,0:n_mom-1,1:2) )
+       WRITE(*,*) 'Solving for ',n_mom,' moments for each crystal phase'
+       REWIND(input_unit)
 
     ELSE
 
@@ -967,18 +962,27 @@ CONTAINS
     ! ------- READ lithics_parameters NAMELIST -------------------------------------
     READ( input_unit , lithics_parameters , IOSTAT = ios )
 
-    IF ( ios .NE. 0 ) THEN
-       
-       WRITE(*,*) 'IOSTAT=',ios
-       WRITE(*,*) 'ERROR: problem with namelist LITHICS_PARAMETERS'
-       WRITE(*,*) 'Please check the input file'
-       STOP
-       
-    ELSE
-       
-       REWIND( input_unit )
-       
+    IF (IS_IOSTAT_END(ios)) THEN
+       ! Legacy examples omit this group. Reject a present but truncated
+       ! namelist rather than treating a partial read as a set of defaults.
+       REWIND(input_unit)
+       DO
+          READ(input_unit,'(A)',IOSTAT=ios) card
+          IF (IS_IOSTAT_END(ios)) EXIT
+          IF (ios/=0) ERROR STOP 'Cannot read lithics parameters'
+          card=ADJUSTL(card)
+          IF (card(1:1)/='&'.AND.card(1:1)/='$') CYCLE
+          DO i=2,LEN_TRIM(card)
+             j=IACHAR(card(i:i))
+             IF (j>=97.AND.j<=122) card(i:i)=ACHAR(j-32)
+          END DO
+          IF (INDEX(card,'LITHICS_PARAMETERS')==2) ERROR STOP 'Incomplete LITHICS_PARAMETERS'
+       END DO
+       WRITE(*,*) 'No LITHICS_PARAMETERS group, using zero lithic influx'
+    ELSE IF (ios/=0) THEN
+       ERROR STOP 'Invalid LITHICS_PARAMETERS'
     END IF
+    REWIND(input_unit)
 
     T0_l = C0_l ** 2.D0 / ( cv_l * gamma_l * ( gamma_l - 1.D0 ) )
 
@@ -1199,7 +1203,7 @@ CONTAINS
        
        IF ( ext_water_flag ) THEN
           
-          IF ( ( .NOT. ( aquifer_type .EQ. 'confined' ) ) .AND.                & 
+          IF ( ( .NOT. ( aquifer_type .EQ. 'confined' ) ) .AND.                &
                ( .NOT. ( aquifer_type .EQ. 'unconfined' ) ) ) THEN
              
              WRITE( * , * ) ''
@@ -1487,7 +1491,7 @@ CONTAINS
     USE parameters, ONLY : n_vars , n_cry , n_gas
 
     USE parameters, ONLY : idx_p1 , idx_p2 , idx_u1 , idx_u2 , idx_T ,          &
-         idx_alfa_first , idx_alfa_last , idx_cry_first, idx_cry_last
+         idx_alfa_first , idx_alfa_last
 
     USE geometry, ONLY : zeta_exit
 
@@ -1508,11 +1512,11 @@ CONTAINS
 
     REAL*8 :: C_mix, mach, mix_velocity
 
-    REAL*8 :: rho1, rho2( n_gas ), rho_mix
+    REAL*8 :: liquid_density, gas_density, rho_mix
 
-    REAL*8 :: gasTotVolFrac
+    REAL*8 :: gasTotVolFrac, crystal_fraction
 
-    INTEGER :: i,j
+    INTEGER :: i
 
     CALL eval_qp2( qp, qp2 )
 
@@ -1529,9 +1533,9 @@ CONTAINS
     DO i = 1 , n_vars
 
        IF ( ABS( qp( i ) ) .LT. 1D-50 ) THEN
-       
+
           qp( i ) = 0.D0
-          
+
        END IF
 
     END DO
@@ -1573,33 +1577,13 @@ CONTAINS
 
     IF ( zeta .EQ. zeta_exit ) THEN
 
-       rho1 = qp2(1)
-
-       gasTotVolFrac = 0.0
-
-       DO j = 1 , n_gas
-
-          rho2( j ) = qp2( 1 + j )
-          
-          gasTotVolFrac = gasTotVolFrac + qp(j)
-
-       END DO
-
-       rho_mix = (1.0D0 - gasTotVolFrac) * rho1
-
-       DO j = 1 , n_gas
-
-          rho_mix = rho_mix + qp(j) * rho2(j)
-
-       END DO
-
-       mix_velocity = ( 1.0D0 - gasTotVolFrac ) * rho1 / rho_mix * qp( idx_u1 )
-
-       DO j=1,n_gas
-
-          mix_velocity = mix_velocity + qp( j ) * rho2( j ) / rho_mix * qp( idx_u2 )
-
-       END DO
+       gasTotVolFrac = SUM(qp(idx_alfa_first:idx_alfa_last))
+       ! The last n_cry derived variables are volume fractions in both modes.
+       crystal_fraction = SUM(qp2(SIZE(qp2)-n_cry+1:))
+       liquid_density = (1.D0-gasTotVolFrac)*qp2(1)
+       gas_density = DOT_PRODUCT(qp(idx_alfa_first:idx_alfa_last),qp2(2:1+n_gas))
+       rho_mix = liquid_density + gas_density
+       mix_velocity = (liquid_density*qp(idx_u1) + gas_density*qp(idx_u2))/rho_mix
 
        CLOSE( steady_p_output_unit )
        CLOSE( steady_q_output_unit )
@@ -1614,23 +1598,21 @@ CONTAINS
        WRITE(dakota_unit,*) 'Liquid/particles velocity', qp(idx_u1)
        WRITE(dakota_unit,*) 'Gas velocity' , qp(idx_u2)
        WRITE(dakota_unit,*) 'Exit Temperature' , qp(idx_T)
-       WRITE(dakota_unit,*) 'Crystals volume fraction' , SUM(qp(idx_cry_first:   &
-            idx_cry_last))
+       WRITE(dakota_unit,*) 'Crystals volume fraction' , crystal_fraction
 
        CALL sound_speeds(C_mix,mach)
        CALL update_radius(zeta)
 
        WRITE(dakota_unit,*) 'Mach number',mach
        WRITE(dakota_unit,*) 'Exit mixture velocity', mix_velocity
-       WRITE(dakota_unit,*) 'Mass flow rate', pi * radius * radius &
-            * mix_velocity * rho_mix
+       mass_flow_rate = pi * radius * radius * mix_velocity * rho_mix
+       WRITE(dakota_unit,*) 'Mass flow rate', mass_flow_rate
        WRITE(dakota_unit,*) 'Fragmentation', frag_eff
 
        CLOSE( dakota_unit )
 
        OPEN( dakota_unit2,FILE='dakota.out',STATUS='UNKNOWN')
 
-       pi = 4.D0 * ATAN(1.D0)
 
        WRITE(dakota_unit2,*) gasTotVolFrac
        WRITE(dakota_unit2,*) qp(idx_p1)
@@ -1640,7 +1622,7 @@ CONTAINS
        WRITE(dakota_unit2,*) qp(idx_T)
        WRITE(dakota_unit2,*) mach
        WRITE(dakota_unit2,*) mix_velocity
-       WRITE(dakota_unit2,*) pi * radius * radius * mix_velocity * rho_mix
+       WRITE(dakota_unit2,*) mass_flow_rate
        WRITE(dakota_unit2,*) frag_eff
 
        CLOSE( dakota_unit2 )
@@ -1650,12 +1632,10 @@ CONTAINS
        OPEN( exit_unit , FILE=exit_file , STATUS='UNKNOWN' )
 
        WRITE(exit_unit,*) 'Mass_flow_rate',mass_flow_rate
-       WRITE(exit_unit,*) 'Gas volume fraction',1.D0-SUM(qp(idx_alfa_first:     &
-            idx_alfa_last))
+       WRITE(exit_unit,*) 'Gas volume fraction',gasTotVolFrac
        WRITE(exit_unit,*) 'Pressure 1',qp(idx_p1)
        WRITE(exit_unit,*) 'Pressure 2',qp(idx_p2)
-       WRITE(exit_unit,*) 'Crystals volume fraction',SUM(qp(idx_cry_first:     &
-            idx_cry_last))
+       WRITE(exit_unit,*) 'Crystals volume fraction',crystal_fraction
        WRITE(exit_unit,*) 'Liquid/particles velocity',qp(idx_u1)
        WRITE(exit_unit,*) 'Gas velocity',qp(idx_u2)
        WRITE(exit_unit,*) 'Mach number',mach

@@ -10,7 +10,7 @@
 
 MODULE steady_solver
   ! external variables
-  USE geometry, ONLY : z0 , zN, zeta_exit , radius
+  USE geometry, ONLY : z0 , zN, zeta_exit , radius, pi
 
   USE parameters, ONLY : n_eqns , n_vars
   USE parameters, ONLY : max_nl_iter
@@ -77,7 +77,7 @@ CONTAINS
     USE constitutive, ONLY : e_c, e_g, e_m, mu_m, s_m, s_l, mu_l
     USE init, ONLY : u1_in
     USE parameters, ONLY : shooting
-    USE parameters, ONLY : eps_conv
+    USE parameters, ONLY : eps_conv, mach_tol
     USE geometry, ONLY : update_radius
 
     IMPLICIT NONE
@@ -91,40 +91,23 @@ CONTAINS
     INTEGER :: extrap_flag
     REAL*8 :: r_p_1 , r_p_2 , r_p
     REAL*8 :: mach
-    REAL*8 :: extrap_z_0 , extrap_z_2
-    REAL*8 :: V_temp , V_coeff
-    LOGICAL :: check_interval
-    LOGICAL :: flag_output , increase_temp
-
+    REAL*8 :: V_temp, failed_upper, accepted_p, accepted_mach
+    LOGICAL :: have_low, have_high, flag_output
+    INTEGER :: attempt
     REAL*8 :: initial_mass_flow_rate, final_mass_flow_rate
 
-    ALLOCATE( qp( n_vars ) ) 
-    ALLOCATE( fluxes_old( n_eqns ) )
-    ALLOCATE( nh_terms_old( n_eqns ) )
-    
-    IF ( shooting ) THEN
-
-       IF ( explosive_flag ) THEN
-
-          V_temp = u1_in
-
-       ELSE
-
-          V_temp = u1_in
-
-       END IF
-
-       flag_output = .FALSE.
-
-    ELSE
-
-       V_temp = u1_in
-
-       flag_output = .FALSE.
-
+    IF (shooting) THEN
+       IF (mach_tol<=0.D0.OR.mach_tol>=1.D0.OR.eps_conv<=0.D0.OR.eps_conv>=1.D0) &
+            ERROR STOP 'Invalid shooting tolerance'
     END IF
 
-    ! ------------------- SOLVE with u_inlet = V_0 -----------------------------
+    ALLOCATE( qp( n_vars ) )
+    ALLOCATE( fluxes_old( n_eqns ) )
+    ALLOCATE( nh_terms_old( n_eqns ) )
+
+    V_temp = u1_in
+    IF (shooting.AND.V_temp<=0.D0) V_temp=1.D0
+    flag_output = .FALSE.
 
     u_inlet = V_temp
 
@@ -132,7 +115,7 @@ CONTAINS
     CALL phys_var_qp(qp)
     CALL eos
     CALL eval_densities
-    
+
     IF ( verbose_level .GE. 1 ) THEN
        p_1 = DCMPLX( qp(idx_p1) , 0.D0 ) 
        p_2 = DCMPLX( qp(idx_p2) , 0.D0 )
@@ -192,198 +175,61 @@ CONTAINS
 
     END IF
 
-    WRITE(*,*) ''
-    WRITE(*,*) '********* V_inlet = ',V_temp,'**********'
-
-    CALL update_radius(zeta)
-
-    initial_mass_flow_rate = REAL(rho_mix * u_mix)*3.1415*radius*radius
-
-    WRITE(*,*) 'Initial mass flow rate = ',initial_mass_flow_rate,' kg/s'
-
-    CALL integrate_equations(qp , flag_output , extrap_z , extrap_z_p ,         &
-         extrap_z_mach , extrap_flag , r_p_1 , r_p_2 , mach )
-
-    IF ( .NOT. shooting ) THEN
-
-       flag_output = .TRUE.
-       zeta_exit = zeta   
-       u_inlet = V_temp
-
-       CALL init_steady( u_inlet , qp )
-
-       CALL phys_var_qp(qp)
-
-       WRITE(*,*) ''
-       WRITE(*,*) 'Saving solution for V at the inlet',V_temp
-
-       CALL integrate_equations(qp , flag_output , extrap_z , extrap_z_p ,      &
-            extrap_z_mach , extrap_flag , r_p_1 , r_p_2 , mach )
-
-    END IF
-
-    CALL update_radius(zeta)
-
-    final_mass_flow_rate = REAL(rho_mix * u_mix)*3.1415*radius*radius
-
-    WRITE(*,*) 'Initial mass flow rate = ',initial_mass_flow_rate,' kg/s'
-    WRITE(*,*) 'Final mass flow rate   = ',final_mass_flow_rate,' kg/s'
-
-    extrap_z_0 = extrap_z
-
-    IF ( increase_flow_rate ) THEN
-
-       WRITE(*,*) 'Pressure 1 at exit:', r_p_1
-       WRITE(*,*) 'Pressure 2 at exit:', r_p_2
-       WRITE(*,*) 'Mach at exit:', mach
-
-       IF ( extrap_flag .EQ. -3 ) THEN
-
-          WRITE(*,*) 'Mach = 1 is reached at:',extrap_z
-
-       ELSE
-
-          WRITE(*,*) 'Exit pressure is reached at:',extrap_z
-
+    ! Only a completed integration or a physical boundary may define a
+    ! bracket endpoint. A stalled trial merely limits the next search step.
+    have_low = .FALSE.
+    have_high = .FALSE.
+    failed_upper = HUGE(1.D0)
+    DO attempt=1,64
+       IF (attempt>1) THEN
+          u_inlet=V_temp
+          CALL init_steady(u_inlet,qp)
+          CALL phys_var_qp(qp)
        END IF
-
-       V_0 = V_temp
-       V_coeff = 2.D0
-       V_2 = V_temp * V_coeff
-
-    ELSE
-
-       V_2 = V_temp
-       V_coeff = 5.D-1
-       V_0 = V_temp * V_coeff
-
-       WRITE(*,*) 'At zeta ',zeta
-       WRITE(*,*) 'Pressure 1 is: ',r_p_1
-       WRITE(*,*) 'Pressure 2 is: ',r_p_2
-       WRITE(*,*) 'Mach is:', mach
-
-       IF ( extrap_flag .EQ. 3 ) THEN
-
-          WRITE(*,*) 'Mach = 1 is reached at:',extrap_z
-
-       ELSE
-
-          WRITE(*,*) 'Extrap_flag:',extrap_flag
-          WRITE(*,*) 'Exit pressure is reached at:',extrap_z
-
-       END IF
-
-    END IF
-
-    IF ( .NOT.shooting ) THEN
-
-       RETURN
-
-    END IF
-
-    IF ( verbose_level .GE. 1 ) READ(*,*)
-
-    ! -------------------- SOLVE with u_inlet = V_2 ----------------------------
-
-    check_interval = .FALSE.
-    increase_temp = increase_flow_rate
-
-    DO WHILE ( .NOT. check_interval )
-
-       IF (V_coeff .LT. 1.0) THEN
-
-          V_2 = V_temp
-
-       ELSE
-
-          V_0 = V_temp
-
-       END IF
-
-       V_temp = V_temp * V_coeff
-
+       zeta=z0
+       CALL update_radius(zeta)
+       initial_mass_flow_rate=REAL(rho_mix*u_mix)*pi*radius*radius
        WRITE(*,*) '********* V_inlet = ',V_temp,'**********'
-
-       u_inlet = V_temp
-
-       CALL init_steady( u_inlet , qp )
-
-       CALL phys_var_qp(qp)
-
-       flag_output = .FALSE.
-
-       zeta = z0
-       CALL update_radius(zeta)
-       initial_mass_flow_rate = REAL(rho_mix * u_mix)*3.1415*radius*radius
-
-       CALL integrate_equations(qp , flag_output , extrap_z , extrap_z_p ,      &
-            extrap_z_mach , extrap_flag , r_p_1 , r_p_2 , mach )
-
-       CALL update_radius(zeta)
-       final_mass_flow_rate = REAL(rho_mix * u_mix)*3.1415*radius*radius
-
        WRITE(*,*) 'Initial mass flow rate = ',initial_mass_flow_rate,' kg/s'
-       WRITE(*,*) 'Final mass flow rate   = ',final_mass_flow_rate,' kg/s'
+       CALL integrate_equations(qp,flag_output,extrap_z,extrap_z_p, &
+            extrap_z_mach,extrap_flag,r_p_1,r_p_2,mach)
 
-       extrap_z_2 = extrap_z
-
-
-       IF ( increase_flow_rate ) THEN
-
-          WRITE(*,*) 'Pressure 1 at exit:', r_p_1
-          WRITE(*,*) 'Pressure 2 at exit:', r_p_2
-          WRITE(*,*) 'Mach at exit:', mach
-
-          IF ( extrap_flag .EQ. -3 ) THEN
-
-             WRITE(*,*) 'Mach = 1 is reached at:',extrap_z
-
-          ELSE
-
-             WRITE(*,*) 'Exit pressure is reached at:',extrap_z
-
-          END IF
-
-
-          IF ( .NOT. increase_temp ) THEN
-
-             check_interval = .TRUE.
-             V_0 = V_temp
-
-          END IF
-
-       ELSE
-
-          WRITE(*,*) 'At zeta ',zeta
-          WRITE(*,*) 'Pressure 1 is: ',r_p_1
-          WRITE(*,*) 'Pressure 2 is: ',r_p_2
-          WRITE(*,*) 'Mach is:', mach
-
-          IF ( extrap_flag .EQ. 3 ) THEN
-
-             WRITE(*,*) 'Mach = 1 is reached at:',extrap_z
-
-          ELSE
-
-             WRITE(*,*) 'Extrap_flag:',extrap_flag
-             WRITE(*,*) 'Exit pressure is reached at:',extrap_z
-
-          END IF
-
-          IF ( increase_temp ) THEN
-
-             check_interval = .TRUE.
-             V_2 = V_temp
-
-          END IF
-
+       IF (.NOT.shooting) THEN
+          zeta_exit=zeta
+          CALL init_steady(u_inlet,qp)
+          CALL phys_var_qp(qp)
+          WRITE(*,*) 'Saving solution for V at the inlet',V_temp
+          CALL integrate_equations(qp,.TRUE.,extrap_z,extrap_z_p, &
+               extrap_z_mach,extrap_flag,r_p_1,r_p_2,mach)
+          CALL update_radius(zeta)
+          WRITE(*,*) 'Final mass flow rate   = ',REAL(rho_mix*u_mix)*pi*radius*radius,' kg/s'
+          RETURN
        END IF
 
+       IF (extrap_flag>=5) THEN
+          WRITE(*,*) 'Discarding stalled trial (V, z, flag)',V_temp,zeta,extrap_flag
+          IF (.NOT.have_high) failed_upper=V_temp
+       ELSE IF (increase_flow_rate) THEN
+          V_0=V_temp
+          have_low=.TRUE.
+       ELSE
+          V_2=V_temp
+          have_high=.TRUE.
+       END IF
+       IF (have_low.AND.have_high) EXIT
+
+       IF (.NOT.have_low) THEN
+          V_temp=0.5D0*V_temp
+       ELSE IF (failed_upper<HUGE(1.D0)) THEN
+          V_temp=V_0+0.5D0*(failed_upper-V_0)
+          IF (V_temp<=V_0.OR.V_temp>=failed_upper) EXIT
+       ELSE
+          V_temp=2.D0*V_0
+       END IF
+       IF (V_temp<=0.D0.OR.V_temp>=HUGE(1.D0)) EXIT
     END DO
-
-    IF ( verbose_level .GE. 1 ) READ(*,*)
-
-    ! ----------------------START LOOP FOR SOLUTION -----------------------------
+    IF (.NOT.(have_low.AND.have_high)) ERROR STOP 'Cannot bracket the inlet velocity'
+    WRITE(*,*) 'Initial shooting bracket',V_0,V_2
 
     check_flow_rate = .FALSE.
 
@@ -394,6 +240,8 @@ CONTAINS
        iter = iter + 1
 
        V_1 = 0.5D0 * ( V_0 + V_2 )
+       IF ((V_1==V_0.OR.V_1==V_2.OR.iter>64)) &
+            ERROR STOP 'Shooting bracket exhausted without meeting the outlet condition'
 
        WRITE(*,*) '********* V_inlet = ',V_1,'********** iter = ', iter
        WRITE(*,*) 'V_0 = ',V_0,' V_1 = ',V_1,' V_2 = ',V_2
@@ -409,168 +257,29 @@ CONTAINS
 
        zeta = z0
        CALL update_radius(zeta)
-       initial_mass_flow_rate = REAL(rho_mix * u_mix)*3.14*radius*radius
+       initial_mass_flow_rate = REAL(rho_mix * u_mix)*pi*radius*radius
        
        CALL integrate_equations( qp , flag_output , extrap_z , extrap_z_p ,     &
             extrap_z_mach , extrap_flag , r_p_1 , r_p_2 , mach )
 
+       IF (extrap_flag>=5) ERROR STOP 'Integration stalled inside the shooting bracket'
        CALL update_radius(zeta)
-       final_mass_flow_rate = REAL(rho_mix * u_mix)*3.14*radius*radius
-
+       final_mass_flow_rate = REAL(rho_mix * u_mix)*pi*radius*radius
        WRITE(*,*) 'Initial mass flow rate = ',initial_mass_flow_rate,' kg/s'
        WRITE(*,*) 'Final mass flow rate   = ',final_mass_flow_rate,' kg/s'
-
-       WRITE(*,*) 'Extrap_flag:',extrap_flag
-       WRITE(*,*) 'Extrap_z_p',extrap_z_p
-       WRITE(*,*) 'Extrap_z_mach',extrap_z_mach
-
-       r_p = MIN( r_p_1 , r_p_2 )
-
-       IF ( increase_flow_rate ) THEN
-
-          WRITE(*,*) 'Pressure 1 at exit:', r_p_1
-          WRITE(*,*) 'Pressure 2 at exit:', r_p_2
-          WRITE(*,*) 'Mach at exit:', mach
-
-
-          IF ( extrap_z_mach .LE. extrap_z_p ) THEN
-
-             WRITE(*,*) 'Mach = 1 is reached at:',extrap_z
-
-          ELSE
-
-             WRITE(*,*) 'Extrap_flag:',extrap_flag
-             WRITE(*,*) 'Exit pressure is reached at:',extrap_z
-
-          END IF
-
-          IF ( ABS(r_p - p_out) .LT. eps_conv * p_out ) THEN
-
-             check_flow_rate = .TRUE.
-
-          END IF
-
-       ELSE 
-
-          IF ( ( ABS( mach - 1.D0 ) .LT. eps_conv ) .AND. ( zeta .EQ. zN ) ) THEN
-
-             WRITE(*,*) 'Mach at exit:', mach
-             WRITE(*,*) 'Pressure 1 at exit:', r_p_1
-             WRITE(*,*) 'Pressure 2 at exit:', r_p_2
-
-             check_flow_rate = .TRUE.
-
-          ELSE
-
-             IF ( zeta .GE. zN ) THEN
-
-                WRITE(*,*) 'Mach at exit:', mach
-                WRITE(*,*) 'Pressure 1 at exit:', r_p_1
-                WRITE(*,*) 'Pressure 2 at exit:', r_p_2
-
-             ELSE
-
-                WRITE(*,*) 'At zeta ',zeta
-                WRITE(*,*) 'Pressure 1 is: ',r_p_1
-                WRITE(*,*) 'Pressure 2 is: ',r_p_2
-                WRITE(*,*) 'Mach is:', mach
-
-                IF ( extrap_flag .EQ. 3 ) THEN
-
-                   WRITE(*,*) 'Mach = 1 is reached at:',extrap_z
-
-                ELSE
-
-                   WRITE(*,*) 'Extrap_flag:',extrap_flag
-                   WRITE(*,*) 'Exit pressure is reached at:',extrap_z
-
-                END IF
-
-             END IF
-
-          END IF
-
-       END IF
-
-       IF ( increase_flow_rate ) THEN
-
-          V_0 = V_1
-
-
-          extrap_z_0 = extrap_z
-
+       WRITE(*,*) 'Trial (z, p1, p2, Mach)',zeta,r_p_1,r_p_2,mach
+       r_p=MIN(r_p_1,r_p_2)
+       IF (increase_flow_rate) THEN
+          V_0=V_1
        ELSE
-
-          V_2 = V_1
-
-          extrap_z_2 = extrap_z
-
+          V_2=V_1
        END IF
 
-
-       IF ( ABS(r_p - p_out) .GT. p_out ) THEN
-
-          check_flow_rate = .FALSE.
-
-       END IF
-
-       IF ( iter .GT. 20 ) THEN
-
-          IF ( ( ( V_2 - V_0 ) / V_0 .LT. eps_conv ) .AND.                      &
-               ( zeta .GE. zN - (iter-20)/100.D0 ) .AND. ( extrap_flag .NE. 4 ) &
-               .AND. ( extrap_flag .NE. -3 ) ) THEN
-
-             WRITE(*,*) 'Relative change in flow rate', ( V_2 - V_0 ) / V_0
-
-             check_flow_rate = .TRUE.
-
-          END IF
-
-          IF ( ( ( V_2 - V_0 ) / V_0 .LT. eps_conv ) .AND.                      &
-               ( zeta .GE. zN - (iter-20)/100.D0 ) .AND.                        &
-               ( ABS(mach - 1.0) .LT. 0.01) ) THEN
-
-             WRITE(*,*) 'Relative change in flow rate', ( V_2 - V_0 ) / V_0
-
-             check_flow_rate = .TRUE.
-
-          END IF
-
-       END IF
-
-       IF ( iter .GT. 100 ) THEN
-
-          IF ( ( zeta .GE. zN - (iter-20)/100.D0 ) .AND. ( extrap_flag .NE. 4 ) &
-               .AND. ( extrap_flag .NE. -3 ) ) THEN
-
-             WRITE(*,*) 'Relative change in flow rate', ( V_2 - V_0 ) / V_0
-
-             check_flow_rate = .TRUE.
-
-          END IF
-
-          IF ( ( zeta .GE. zN - (iter-20)/100.D0 ) .AND. ( ABS(r_p - p_out)     &
-               .LT. (1.0D0 + (iter-50)/10.D0) * p_out) ) THEN
-
-             WRITE(*,*) 'Relative change in flow rate', ( V_2 - V_0 ) / V_0
-
-             check_flow_rate = .TRUE.
-
-          END IF
-
-       END IF
-
-       IF ( ( ( V_2 - V_0 ) / V_0 .LT. eps_conv ) .AND.                         &
-            ( zeta .GE. zN ) .AND. ( extrap_flag .NE. 4 )                       &
-            ! .AND. ( extrap_flag .NE. -3 )                                     & 
-          ) THEN
-
-          WRITE(*,*) 'Relative change in flow rate', ( V_2 - V_0 ) / V_0
-
-          check_flow_rate = .TRUE.
-
-       END IF
-
+       check_flow_rate = zeta==zN .AND. (V_2-V_0)<=eps_conv*V_0 .AND. &
+            ((ABS(r_p-p_out)<=eps_conv*p_out .AND. mach<=1.D0+mach_tol) .OR. &
+             (ABS(mach-1.D0)<=mach_tol .AND. r_p>=p_out))
+       IF (check_flow_rate) WRITE(*,*) 'Outlet residuals (dV/V, dP/P, Mach-1)', &
+            (V_2-V_0)/V_0, (r_p-p_out)/p_out, mach-1.D0
        IF ( verbose_level .GE. 1 ) READ(*,*)
 
     END DO
@@ -578,7 +287,9 @@ CONTAINS
     ! --- Integrate again with the found value of u_inlet saving the output -----
 
     flag_output = .TRUE.
-    zeta_exit = zeta   
+    zeta_exit = zeta
+    accepted_p = r_p
+    accepted_mach = mach
     u_inlet = V_1
 
     CALL init_steady( u_inlet , qp )
@@ -590,6 +301,12 @@ CONTAINS
 
     CALL integrate_equations( qp , flag_output , extrap_z , extrap_z_p ,         &
          extrap_z_mach , extrap_flag , r_p_1 , r_p_2 , mach )
+
+    r_p=MIN(r_p_1,r_p_2)
+    IF (zeta/=zN.OR.extrap_flag>=5.OR. &
+         .NOT.(ABS(r_p-accepted_p)<=1.D-9*accepted_p.AND.ABS(mach-accepted_mach)<=1.D-9)) &
+         ERROR STOP 'Saved profile differs from accepted shooting trial'
+    WRITE(*,*) 'Saved outlet (pressure, Mach)',r_p,mach
 
   END SUBROUTINE steady_shooting
 
@@ -620,7 +337,7 @@ CONTAINS
     ! external procedures
 
     USE parameters, ONLY : idx_cry_first , idx_cry_last, idx_u1
-       
+
     USE constitutive, ONLY : eos
     USE constitutive, ONLY : sound_speeds
 
@@ -639,17 +356,17 @@ CONTAINS
        g_inf , frag_sr_thr
     USE constitutive, ONLY : rho_mix, u_mix
     USE constitutive, ONLY : visc_mix, visc_melt
- 
+
     USE inpout, ONLY : output_steady
 
     ! external variables
     USE constitutive, ONLY : zeta_lith
 
-    USE geometry, ONLY : z_comp , comp_cells, radius
+    USE geometry, ONLY : comp_cells, radius
 
     USE parameters, ONLY : shooting
 
-    USE parameters, ONLY : tol_abs , tol_rel, n_gas
+    USE parameters, ONLY : tol_abs , tol_rel, n_gas, dz_limit
 
     IMPLICIT NONE
 
@@ -667,18 +384,11 @@ CONTAINS
     REAL*8 :: C_mix
 
     !> Variables used to define the new value of the integration step
-    REAL*8 :: check_error , check_error_old, coeff_z
+    REAL*8 :: check_error, coeff_z
 
     REAL*8 :: r_alfa_2
 
     LOGICAL :: fragmentation
-
-    INTEGER :: idx_zeta
-
-    REAL*8 :: coeff_zeta
-
-    !> Solution at the computational grid point
-    REAL*8 :: qp_comp(n_eqns)
 
     !> Solution at the previous integration step
     REAL*8 :: qp_old(n_eqns)
@@ -698,35 +408,26 @@ CONTAINS
 
     LOGICAL :: check_convergence
 
-    REAL*8 :: qp_guess(n_vars)
 
-    REAL*8 :: delta_full , delta_half2
 
-    LOGICAL :: fragmentation_half2, fragmentation_full
-
-    REAL*8 :: alfa_2_half2, alfa_2_full, alfa_2_qp
+    REAL*8 :: alfa_2_half2, alfa_2_qp
 
     REAL*8 :: strain_rate_qp
 
     REAL*8 ::  beta_c_tot_half2, beta_c_tot_full, beta_c_tot_qp
 
     REAL*8 ::  mixture_viscosity_half2, mixture_viscosity_full, mixture_viscosity_qp
-    
+
     REAL*8 ::  melt_viscosity_half2, melt_viscosity_full, melt_viscosity_qp
 
+    REAL*8 :: edge, htry, remaining, hleft, hright, gleft, gright, frac, gnow
+    INTEGER :: block, event_iter, step_budget
     REAL*8 :: u_1_old
 
     INTEGER :: counter
 
-    delta_full = 0.D0
-
-    delta_half2 = 0.D0
 
     zeta = z0
-
-    idx_zeta = 1
-
-    IF ( flag_output) shooting = .FALSE.
 
     CALL update_radius(zeta)
 
@@ -734,6 +435,10 @@ CONTAINS
 
     dz_max = ( zN - z0 ) / comp_cells
 
+    IF (dz_limit>0.D0) dz_max=MIN(dz_max,dz_limit)
+    block=1
+    step_budget=10*comp_cells
+    step_budget=MAX(step_budget,10*CEILING((zN-z0)/dz_max))
     dz = dz_max
 
     IF ( verbose_level .GE. 1 ) THEN
@@ -749,7 +454,6 @@ CONTAINS
     fragmentation = .FALSE.
 
     check_error = 1.D0
-    check_error_old = 1.D0
 
     dqp_dz(1:n_vars) = 0.D0 
 
@@ -757,18 +461,18 @@ CONTAINS
 
     frag_eff = 0.D0
 
-    u_1_old = qp( idx_u1 ) 
+    u_1_old = qp( idx_u1 )
     strain_rate_qp = 0.0
 
     zeta_integration:DO
 
        counter = counter + 1
 
-       IF ( counter .GT. 10 * comp_cells ) THEN
+       IF ( counter .GT. step_budget ) THEN
 
           WRITE(*,*)'Convergence error: Too many iterations'
           WRITE(*,*)'counter = ', counter
-          STOP
+          ERROR STOP 'Spatial integration failed'
 
        END IF
 
@@ -776,7 +480,7 @@ CONTAINS
 
        qp_old = qp
 
-       u_1_old = qp_old( idx_u1 ) 
+       u_1_old = qp_old( idx_u1 )
 
        zeta_lith = zeta
 
@@ -808,16 +512,35 @@ CONTAINS
 
        END IF
 
-       dz = MIN( dz , zN - zeta_old )
+       ! Anchor successive bisections to the same spatial intervals across
+       ! shooting trials. Approach the vent with at least five refinements
+       ! of the maximum step. The error test can refine further.
+       edge=MIN(zN,z0+block*dz_max)
+       IF (edge-zeta_old<=16*SPACING(zeta_old)) THEN
+          block=block+1
+          edge=MIN(zN,z0+block*dz_max)
+       END IF
+       remaining=edge-zeta_old
+       htry=dz_max
+       DO WHILE (htry>MIN(dz*1.001D0,MAX(dz_max/32.D0,0.05D0*(zN-zeta_old))))
+          htry=0.5D0*htry
+       END DO
+       dz=MIN(htry,remaining)
+       ! Avoid an artificial last step of a few ulps for non-binary grid spacings.
+       IF (remaining-htry<=16*SPACING(edge)) dz=remaining
+       hleft=0.D0
+       hright=0.D0
+       event_iter=0
 
        IF ( verbose_level .GE. 1 ) WRITE(*,*) 'z = ',zeta,'dz = ',dz
 
        find_step_loop:DO 
 
           zeta = zeta_old + dz
-          
+          IF (zeta<=zeta_old) ERROR STOP 'Spatial step below machine resolution'
+
           zeta_lith = zeta 
-          
+
           CALL update_radius(zeta)
 
           ! ------------integrate the whole step --------------------------------
@@ -832,7 +555,6 @@ CONTAINS
 
           qp_full = qp_old
 
-          qp_guess = qp_full
 
           CALL perturbe_qp(qp_full)
 
@@ -857,9 +579,9 @@ CONTAINS
              ! ------------integrate the first half step ------------------------
 
              zeta = zeta_old + 0.5D0 * dz
-             
+
              zeta_lith = zeta 
-             
+
              CALL update_radius(zeta)
 
              IF ( verbose_level .GE. 1 ) THEN
@@ -933,7 +655,7 @@ CONTAINS
              END IF
 
              zeta_lith = zeta 
-             
+
              CALL update_radius(zeta)
 
              ! use the solution of the whole step as initial guess
@@ -988,23 +710,13 @@ CONTAINS
                   MAX( ABS( qp_full(1:n_vars) ) ,                               &
                   ABS( qp_half2(1:n_vars) ) ) ) ) 
 
-             delta_full = MAXVAL(ABS( qp_full(1:n_vars) -                       &
-                  qp_guess(1:n_vars) ) / ( tol_abs + tol_rel *                  &
-                  MAX( ABS( qp_full(1:n_vars) ) ,                               &
-                  ABS( qp_guess(1:n_vars) ) ) ) ) 
-
-             delta_half2 = MAXVAL(ABS( qp_half2(1:n_vars) -                     &
-                  qp_guess(1:n_vars) ) / ( tol_abs + tol_rel *                  &
-                  MAX( ABS( qp_half2(1:n_vars) ) ,                              &
-                  ABS( qp_guess(1:n_vars) ) ) ) ) 
-
              IF ( verbose_level .GE. 1 ) THEN
 
                 WRITE(*,*) 'check dz and dz/2 error',check_error
 
              END IF
 
-             IF ( MAX( qp_half2(idx_p1) , qp_half2(idx_p2) )  &
+             IF ( .NOT.shooting .AND. MAX( qp_half2(idx_p1) , qp_half2(idx_p2) )  &
                   .LT. p_out) THEN
 
                 check_convergence = .FALSE.
@@ -1032,60 +744,54 @@ CONTAINS
 
           ! ---- Check if the fragmentation threshold is reached ---------------
 
-          IF ( EXPLOSIVE_FLAG ) THEN
+          IF ( check_convergence .AND. EXPLOSIVE_FLAG ) THEN
 
              IF( fragmentation_model .EQ. 1 ) THEN
 
-                alfa_2_half2 = SUM(qp_half2(idx_alfa_first:idx_alfa_last)) 
-                alfa_2_full = SUM(qp_full(idx_alfa_first:idx_alfa_last)) 
+                alfa_2_half2 = SUM(qp_half2(idx_alfa_first:idx_alfa_last))
                 alfa_2_qp = SUM(qp(idx_alfa_first:idx_alfa_last))
 
-                IF ( alfa_2_half2 .GT. frag_thr ) THEN
-
-                   fragmentation_half2 = .TRUE.
-
-                ELSE
-
-                   fragmentation_half2 = .FALSE.
-
+                ! Locate the change of drag regime on the accepted two-half-step
+                ! solution. Reintegrate from the same upstream state at each trial.
+                IF (check_error<1.D0 .AND. .NOT.fragmentation &
+                     .AND. alfa_2_qp<frag_thr) THEN
+                   IF (hleft==0.D0) gleft=alfa_2_qp-frag_thr
+                   gnow=alfa_2_half2-frag_thr
+                   IF (gnow>1.D-9 .OR. (hright>0.D0 .AND. gnow<=0.D0)) THEN
+                      event_iter=event_iter+1
+                      IF (event_iter>80) ERROR STOP 'Fragmentation threshold not resolved'
+                      IF (gnow>0.D0) THEN
+                         hright=dz
+                         gright=gnow
+                      ELSE
+                         hleft=dz
+                         gleft=gnow
+                      END IF
+                      frac=MAX(0.1D0,MIN(0.9D0,-gleft/(gright-gleft)))
+                      dz=hleft+frac*(hright-hleft)
+                      fluxes_old=fluxes_temp
+                      nh_terms_old=nh_terms_temp
+                      CYCLE find_step_loop
+                   END IF
                 END IF
-
-                IF ( alfa_2_full .GT. frag_thr ) THEN
-
-                   fragmentation_full = .TRUE.
-
-                ELSE
-
-                   fragmentation_full = .FALSE.
-
-                END IF
-
-                IF ( ( .NOT.fragmentation )                                        &
-                     .AND. ( fragmentation_half2 .OR. fragmentation_full )         &
-                     .AND. ( frag_thr - alfa_2_qp .GT. 1.D-4 )  ) THEN
-
-                   check_convergence = .FALSE.
-
-                END IF
-             
              END IF
-             
+
              IF ( fragmentation_model .EQ. 3 ) THEN
 
                 CALL phys_var_qp( r_qp = qp_full )
                 CALL eos
                 CALL mixture_viscosity
-                
+
                 mixture_viscosity_full = REAL( visc_mix )
 		melt_viscosity_full = REAL( visc_melt )
                 beta_c_tot_full = SUM(qp_full(idx_cry_first:idx_cry_last))
                 !u_1_full = qp_full(idx_u1)
-                
-                !strain_rate_thr_full = 0.01D0 * ( 1.0D0 - beta_c_tot_full             & 
+
+                !strain_rate_thr_full = 0.01D0 * ( 1.0D0 - beta_c_tot_full             &
 		!     / max_packing_fraction )  elastic_modulus / melt_viscosity_full
-                
+
 		!STOP
-             
+
              END IF
 
           END IF
@@ -1095,25 +801,14 @@ CONTAINS
              ! --- if the error is small accept the solution obtained with dz/2
              ! --- and exit from the search loop
 
-             coeff_z = MAX( 1.05D0 , MIN( 1.50D0 , check_error ** ( -0.35D0 ) * &
-                  check_error_old ** ( 0.2D0 ) ) )
-
-             check_error_old = check_error
+             ! First-order step doubling: local error scales approximately as dz**2.
+             coeff_z=MERGE(2.D0,1.D0,check_error<0.20D0)
+             IF (dz==remaining.AND.dz<htry) coeff_z=MAX(coeff_z,htry/dz)
 
              ! evaluate the slope of the solution for the guess at the next step
 
-             IF ( delta_half2 .LT. delta_full ) THEN
-
-                qp = qp_half2
-                dqp_dz = ( qp_half2 - qp_old ) / dz
-
-             ELSE
-
-                qp = qp_full
-                dqp_dz = ( qp_full - qp_old ) / dz
-
-             END IF
-
+             qp = qp_half2
+             dqp_dz = ( qp_half2 - qp_old ) / dz
              CALL phys_var_qp(qp)
 
              IF ( verbose_level .GE. 1 ) THEN
@@ -1127,7 +822,7 @@ CONTAINS
                 WRITE(*,*) ''
                 WRITE(*,*) 'alfa_2 =',SUM(qp(idx_alfa_first:idx_alfa_last)),    &
                      ' fragmentation = ', frag_eff, 'Mass flow rate = ',        &
-                     REAL(rho_mix * u_mix)*3.14*radius*radius
+                     REAL(rho_mix * u_mix)*pi*radius*radius
                 WRITE(*,*)''
                 READ(*,*)
 
@@ -1139,7 +834,9 @@ CONTAINS
 
              ! --- if the error is big repeat the step with smaller dz
 
-             dz = 0.950D0 * dz
+             hleft=0.D0
+             hright=0.D0
+             dz=0.5D0*dz
              fluxes_old = fluxes_temp
              nh_terms_old = nh_terms_temp
 
@@ -1160,32 +857,9 @@ CONTAINS
 
        ! ---------- Write the output on file when the solution is found ---------
 
-       IF ( flag_output ) THEN
-
-          IF ( shooting ) THEN
-
-             DO WHILE ( ( z_comp(idx_zeta) .LT. zeta ) .AND.                    &
-                  ( idx_zeta .LE. comp_cells ) )
-
-                coeff_zeta = (  z_comp( idx_zeta ) - ( zeta - dz ) ) / dz 
-
-                qp_comp = coeff_zeta * qp + ( 1.D0 - coeff_zeta ) * qp_old
-
-                CALL output_steady( z_comp( idx_zeta ) , qp_comp , radius )
-
-                idx_zeta = idx_zeta + 1
-
-             END DO
-
-             IF ( zeta .EQ. zN ) CALL output_steady(zeta,qp,radius)
-
-          ELSE
-
-             CALL output_steady( zeta , qp , radius )
-
-          END IF
-
-       END IF
+       ! Save the adaptive grid without changing the boundary test used
+       ! during shooting. Prescribed-velocity runs retain their own test.
+       IF (flag_output) CALL output_steady(zeta,qp,radius)
 
        ! ----- Update the integration step with the coefficient coeff_z ---------
 
@@ -1231,7 +905,7 @@ CONTAINS
        IF ( EXPLOSIVE_FLAG ) THEN
 
           IF( fragmentation_model .EQ. 1 ) THEN
-          
+
              alfa_2_qp = SUM(qp(idx_alfa_first:idx_alfa_last))
 
              IF ( ( alfa_2_qp .GT. frag_thr ) .AND.                                 &
@@ -1243,7 +917,7 @@ CONTAINS
                 WRITE(*,*) 'Fragmentation at z = ',zeta
 
              END IF
-          
+
           END IF
 
        END IF
@@ -1303,367 +977,87 @@ CONTAINS
   !> Mattia de' Michieli Vitturi
   !******************************************************************************
 
-  SUBROUTINE advance_dz( qp , dz , check_convergence )
-
-    ! external variables
-    USE parameters, ONLY : alfa_impl
-
-    ! external subroutines
-    USE constitutive, ONLY : eos
-    USE equations, ONLY : phys_var_qp
-
-    IMPLICIT none
-
+  ! Coupled Newton step with row scaling and componentwise stopping tests.
+  ! Based on IMEX_SfloW2D_dev 8d7629f0, solve_newton_group / lnsrch.
+  SUBROUTINE advance_dz(qp,dz,check_convergence)
+    USE ieee_arithmetic, ONLY: ieee_is_finite
+    IMPLICIT NONE
     REAL*8, INTENT(INOUT) :: qp(n_eqns)
     REAL*8, INTENT(IN) :: dz
     LOGICAL, INTENT(OUT) :: check_convergence
-
-    REAL*8 :: qp_rel(n_vars)
-    REAL*8 :: qp_org(n_vars)
-
-    REAL*8 :: left_matrix(n_eqns,n_eqns)
-    REAL*8 :: right_term(n_eqns)
-
-    REAL*8 :: scal_f , scal_f_old
-
-    INTEGER :: pivot(n_eqns)
-    INTEGER :: ok
-
-    INTEGER :: idx_max(1)
-
-    REAL*8 :: delta_qp_rel(n_eqns)
-    REAL*8 :: grad_f(n_eqns)
-
-    REAL*8, DIMENSION(size(qp)) :: qp_NR_old , desc_dir
-
-    REAL*8 :: qp_rel_NR_old(n_vars)
-
-    REAL*8 :: check_NR_error
-
-    REAL*8 :: scal_f_init
-
-    LOGICAL :: opt_search_NL
-    REAL*8, PARAMETER :: STPMX=100.D0
-    REAL*8 :: stpmax
-    LOGICAL :: check 
-
-    REAL*8, PARAMETER :: tol_rel_NR = 1.D-20 , tol_abs_NR = 1.D-20
-
-    LOGICAL :: normalize_qp
-    LOGICAL :: normalize_f
-
-    REAL*8 :: coeff_f(n_eqns)
-
-    REAL*8 :: arg_check(n_eqns)
-
-    INTEGER :: i,j
-   
-    check_convergence = .FALSE.
-
-    normalize_qp = .TRUE.
-    normalize_f = .FALSE.
-
-    IF ( normalize_qp ) THEN
-
-       DO i = 1,n_vars
-
-          IF ( qp(i) .EQ. 0.D0 ) THEN
-
-             qp_org(i) = 1.D0
-
-          ELSE
-
-             qp_org(i) = qp(i)
-
-          END IF
-
-       END DO
-
-    ELSE 
-
-       qp_org(1:n_vars) = 1.0D0
-
-    END IF
-
-    qp_rel = qp / qp_org
-
-    IF ( normalize_qp ) THEN
-
-       qp_rel = qp_rel * 1.00001D0
-
-    END IF
-
-    coeff_f(1:n_eqns) = 1.D0
-
-    IF ( normalize_f ) THEN
-
-       CALL eval_f( qp_rel , qp_org , dz , coeff_f , right_term , scal_f )
-
-       DO i = 1,n_vars
-
-          IF ( ABS(right_term(i)) .GE. 1.D-5 ) THEN
-
-             coeff_f(i) = 1.D0 / right_term(i)
-
-          END IF
-
-       END DO
-
-    END IF
-
-    IF ( verbose_level .GE. 3 ) THEN
-
-       CALL eval_f( qp_rel , qp_org , dz , coeff_f , right_term , scal_f )
-       WRITE(*,*) 'before iter'
-       WRITE(*,*) 'right_term',right_term
-       WRITE(*,*) 'qp'
-       WRITE(*,*) qp
-
-    END IF
-
-    DO nl_iter = 1,max_nl_iter
-
-       CALL eval_jacobian( qp_rel , qp_org , dz , coeff_f , left_matrix )
-
-       CALL eval_f( qp_rel , qp_org , dz , coeff_f , right_term , scal_f )
-
-       IF ( nl_iter .EQ. 1 ) scal_f_init = scal_f
-
-       delta_qp_rel = right_term
-
-       call DGESV(n_eqns, 1, left_matrix , n_eqns, pivot, delta_qp_rel , n_eqns,&
-            ok)
-
-       IF ( ok .EQ. 0 ) THEN
-
-          qp_rel_NR_old = qp_rel
-          qp_NR_old = qp_rel * qp_org
-          scal_f_old = scal_f
-          desc_dir = - delta_qp_rel
-
-          opt_search_NL = .TRUE.
-
-          IF ( ( opt_search_NL ) .AND. ( nl_iter .GT. 0 ) ) THEN
-
-             stpmax = STPMX * MAX( DSQRT( DOT_PRODUCT(qp_rel,qp_rel) ) ,        &
-                  DBLE(SIZE(qp_rel)) )
-
-             grad_f = MATMUL( right_term , left_matrix )
-
-             CALL steady_lnsrch( qp_rel_NR_old , qp_org , scal_f_old , grad_f , &
-                  desc_dir , dz , coeff_f , qp_rel , scal_f , right_term ,      &
-                  stpmax , check , eval_f )
-
-             IF ( check ) THEN
-
-                desc_dir = - 0.5D0 * delta_qp_rel
-
-                qp_rel = qp_rel_NR_old + desc_dir
-
-                CALL eval_f( qp_rel , qp_org , dz , coeff_f , right_term ,      &
-                     scal_f )
-
-             END IF
-
-             DO i=idx_xd_first,idx_xd_last
-
-                qp_rel(i) = MAX(qp_rel(i),0.D0)
-
-             END DO
-
-             DO i=idx_cry_eqn_first,idx_cry_eqn_last
-
-                qp_rel(i) = MAX(qp_rel(i),0.D0)
-
-             END DO
-
-             IF( method_of_moments_flag ) THEN
-
-                DO i=idx_components_first,idx_components_last
-
-                   qp_rel(i) = MAX(qp_rel(i),0.D0)
-
-                END DO
-
-             END IF
-
-          ELSE
-
-             qp_rel = qp_rel_NR_old + desc_dir
-
-             DO i=idx_xd_first,idx_xd_last
-
-                qp_rel(i) = MAX(qp_rel(i),0.D0)
-
-             END DO
-
-             DO i=idx_cry_eqn_first,idx_cry_eqn_last
-
-                qp_rel(i) = MAX(qp_rel(i),0.D0)
-
-             END DO
-
-             IF( method_of_moments_flag ) THEN
-
-                DO i=idx_components_first,idx_components_last
-
-                   qp_rel(i) = MAX(qp_rel(i),0.D0)
-
-                END DO
-
-             END IF
-
-             CALL eval_f( qp_rel , qp_org , dz , coeff_f , right_term , scal_f )
-
-          END IF
-
-          ! Sometimes it happens that the crystal content becomes negative 
-          ! (even if very small, for example -1.e-140). Thus I force the
-          ! crystal content and the dissolved gas to be non-negative.
-
-
-          DO i=idx_xd_first,idx_xd_last
-             
-             qp_rel(i) = MAX(qp_rel(i),0.D0)
-             
-          END DO
-          
-          DO i=idx_cry_eqn_first,idx_cry_eqn_last
-             
-             qp_rel(i) = MAX(qp_rel(i),0.D0)
-             
-          END DO
-
-          IF( method_of_moments_flag ) THEN
-
-             DO i=idx_components_first,idx_components_last
-
-                qp_rel(i) = MAX(qp_rel(i),0.D0)
-
-             END DO
-
-          END IF
-          
-          qp = qp_rel * qp_org
-
-          arg_check = ABS( qp_rel(1:n_vars) - qp_rel_NR_old(1:n_vars) ) /       &
-               ( tol_abs_NR + tol_rel_NR * MAX( ABS(qp_rel(1:n_vars)) ,         &
-               ABS(qp_rel_NR_old(1:n_vars)) ) )
-
-          check_NR_error = MAXVAL( arg_check )
-
-          idx_max = MAXLOC( arg_check )
-
-          IF ( verbose_level .GE. 3 ) THEN
-
-             WRITE(*,*) 'iter = ',nl_iter                    
-             WRITE(*,*) 'right_term'
-             WRITE(*,*) right_term
-             WRITE(*,*) ''
-             WRITE(*,*) 'desc_dir'
-             WRITE(*,*) desc_dir
-             WRITE(*,*) ''
-             WRITE(*,*) 'qp_NR_old'
-             WRITE(*,*) qp_NR_old
-             WRITE(*,*) ''
-             WRITE(*,*) 'qp'
-             WRITE(*,*) qp
-             WRITE(*,*) ''
-
-             WRITE(*,*) 'scal_f = '
-             WRITE(*,*) scal_f_init , scal_f , scal_f/scal_f_old ,              &
-                  scal_f/scal_f_init
-             WRITE(*,*) ''
-
-             WRITE(*,*) 'check_NR_error = '
-             WRITE(*,*) check_NR_error, idx_max,                                &
-                  qp_rel(idx_max) * qp_org(idx_max),                            &
-                  qp_rel_NR_old(idx_max) * qp_org(idx_max)
-             WRITE(*,*) ''
-             WRITE(*,*) 'zeta = '
-             WRITE(*,*) zeta
-
-             READ(*,*)
-
-          END IF
-
-       ELSE 
-
-          IF ( verbose_level .GE. 3 ) THEN
-
-             WRITE(*,*) 'advance_dz : num_cond too small'
-             WRITE(*,*) 'left_matrix'
-
-             DO j=1,n_eqns
-
-                WRITE(*,*) left_matrix(j,:)
-
-             END DO
-
-             READ(*,*)
-
-          END IF
-
-          EXIT
-
-       END IF
-
-
-       IF ( qp_rel(1) .LT. 0.0D0 ) THEN
-
-          check_convergence = .FALSE.
-
-          EXIT
-
-       END IF
-
-
-       IF ( check_NR_error .LT. 0.10D0 ) THEN
-
-          IF ( scal_f / scal_f_init .LT. 1.d-10 ) check_convergence = .TRUE. 
-
-          EXIT
-
-       END IF
-
-       IF ( scal_f / scal_f_init .LT. 1.d-14 ) THEN  
-
-          check_convergence = .TRUE.
-
-          EXIT
-
-       END IF
-
+    REAL*8 :: scale_q(n_vars), x(n_vars), trial(n_vars), state(n_vars)
+    REAL*8 :: jac(n_eqns,n_vars), f(n_eqns), ft(n_eqns), weights(n_eqns)
+    REAL*8 :: row(n_eqns), tol(n_eqns), step(n_vars), floor_f(n_eqns)
+    REAL*8 :: merit, alpha, base_norm, cap, correction(n_vars)
+    INTEGER :: j, info, piv(n_eqns), back
+    check_convergence=.FALSE.
+    scale_q=1.d0
+    DO j=1,n_vars
+       IF (qp(j)/=0.d0) scale_q(j)=SCALE(1.d0,EXPONENT(MAX(ABS(qp(j)),TINY(1.d0)))-1)
     END DO
-
-    IF ( scal_f / scal_f_init .LT. 1.d-11 ) check_convergence = .TRUE. 
-
-    IF ( SUM(qp_rel(idx_alfa_first:idx_alfa_last)) .LT. 0.0D0 ) THEN
-
-       check_convergence = .FALSE.
-
-    END IF
-
-    IF ( SUM(qp_org(idx_alfa_first:idx_alfa_last)                               &
-         * qp_rel(idx_alfa_first:idx_alfa_last)) .GE. 1.0D0 ) THEN
-       
-       check_convergence = .FALSE.
-       
-    END IF
-
-    
-    IF ( verbose_level .GE. 1 ) THEN
-
-       WRITE(*,*)''
-       WRITE(*,*) 'scal_f = ' , nl_iter , idx_max ,    &
-            scal_f/scal_f_init,check_NR_error, idx_max, ok
-       WRITE(*,*)''
-       WRITE(*,*)'qp_new = '
-       WRITE(*,*) qp_rel * qp_org 
-
-    END IF
-
+    x=qp/scale_q
+    weights=1.d0
+    CALL eval_f(x,scale_q,dz,weights,f,merit)
+    IF (.NOT.ALL(ieee_is_finite(f))) RETURN
+    DO nl_iter=1,max_nl_iter
+       CALL eval_jacobian(x,scale_q,dz,weights,jac)
+       IF (.NOT.ALL(ieee_is_finite(jac))) RETURN
+       IF (nl_iter==1) THEN
+          row=MAX(MAXVAL(ABS(jac),DIM=2),ABS(f),ABS(fluxes_old),TINY(1.d0))
+          ! Equation units belong to fluxes, not primitive variables.
+          tol=1.d-9*MAX(ABS(fluxes_old),MIN(ABS(f),row),1.d-10)
+          tol(idx_mix_mass_eqn)=1.d-11*MAX(ABS(fluxes_old(idx_mix_mass_eqn)),1.d-10)
+       END IF
+       IF (ALL(ABS(f)<=tol)) EXIT
+       floor_f=MATMUL(ABS(jac),4.d0*SPACING(x))
+       DO j=1,n_eqns
+          jac(j,:)=jac(j,:)/row(j)
+       END DO
+       step=-f/row
+       CALL dgesv(n_eqns,1,jac,n_eqns,piv,step,n_eqns,info)
+       IF (info/=0 .OR. .NOT.ALL(ieee_is_finite(step))) RETURN
+       IF (ALL(ABS(step)<=1.d-9*MAX(1.d0,ABS(x))).AND.ALL(ABS(f)<=tol+floor_f)) EXIT
+       cap=100.d0*MAX(NORM2(x),DBLE(n_vars))
+       alpha=1.d0
+       IF (NORM2(step)>cap) alpha=cap/NORM2(step)
+       base_norm=NORM2(f/row)
+       DO back=0,45
+          trial=x+alpha*step
+          IF (ALL(trial==x)) RETURN
+          state=trial*scale_q
+          ! The optional melt components follow the lithics variable.
+          IF (method_of_moments_flag) THEN
+             IF (ANY(state(idx_components_first:idx_components_last)<0.d0)) THEN
+                alpha=alpha*0.5d0
+                CYCLE
+             END IF
+          END IF
+          IF (ALL(ieee_is_finite(state)).AND.MINVAL(state(1:5))>0.d0.AND. &
+              MINVAL(state(idx_xd_first:idx_cry_eqn_last))>=0.d0.AND. &
+              SUM(state(idx_alfa_first:idx_alfa_last))<1.d0.AND. &
+              SUM(state(idx_alfa_first:idx_alfa_last))>0.d0) THEN
+             CALL eval_f(trial,scale_q,dz,weights,ft,merit)
+             IF (ALL(ieee_is_finite(ft))) THEN
+                IF (ALL(ABS(ft)<=tol).OR.NORM2(ft/row)<base_norm*SQRT(1.d0-2.d-4*alpha)) EXIT
+                ! For stiff source terms, test contraction in scaled state space
+                ! using the same LU factors as the Newton correction.
+                correction=ft/row
+                CALL dgetrs('N',n_eqns,1,jac,n_eqns,piv,correction,n_eqns,info)
+                IF (info==0.AND.NORM2(correction)<(1.d0-0.1d0*alpha)*NORM2(step)) EXIT
+             END IF
+          END IF
+          alpha=alpha*0.5d0
+       END DO
+       IF (back>45) RETURN
+       x=trial
+       f=ft
+       IF (ALL(ABS(f)<=tol)) EXIT
+    END DO
+    IF (nl_iter>max_nl_iter) RETURN
+    qp=x*scale_q
+    check_convergence=.TRUE.
   END SUBROUTINE advance_dz
+
 
   !******************************************************************************
   !> \brief Nonlinear function evaluation
@@ -1826,224 +1220,6 @@ CONTAINS
   END SUBROUTINE eval_jacobian
 
   !******************************************************************************
-  !> \brief Search the descent stepsize
-  !
-  !> This subroutine search for the lenght of the descent step in order to have
-  !> a decrease in the nonlinear function.
-  !> \param[in]     x_rel_init      coefficients for initial guess
-  !> \param[in]     x_org           initial guess
-  !> \param[in]     scal_f_old      old value of the function f
-  !> \param[in]     grad_f          gradient of the f
-  !> \param[in,out] desc_dir        descent direction
-  !> \param[in]     dz              integration step
-  !> \param[in]     coeff_f      weighting coefficients
-  !> \param[out]    x_rel_new       optimal solution
-  !> \param[out]    scal_f          new value of the function f (at x_new)
-  !> \param[out]    f_nl            values of the vector function f_nl
-  !> \param[in]     stpmax          max number of steps
-  !> \param[out]    check           logical for convergence
-  !> \param[in]     callf           name of the subroutine for the function f
-  !> \date 07/09/2012
-  !> @author 
-  !> Mattia de' Michieli Vitturi
-  !******************************************************************************
-
-  SUBROUTINE steady_lnsrch( x_rel_init , x_org , scal_f_old , grad_f , desc_dir &
-       , dz , coeff_f , x_rel_new , scal_f , f_nl , stpmax , check , callf )
-
-    IMPLICIT NONE
-
-    !> Initial point
-    REAL*8, DIMENSION(:), INTENT(IN) :: x_rel_init
-
-    !> Initial point
-    REAL*8, DIMENSION(:), INTENT(IN) :: x_org
-
-    !> Gradient at xold
-    REAL*8, DIMENSION(:), INTENT(IN) :: grad_f
-
-    !> Value of the function at xold
-    REAL*8, INTENT(IN) :: scal_f_old
-
-    !> Descent direction (usually Newton direction)
-    REAL*8, DIMENSION(:), INTENT(INOUT) :: desc_dir
-
-    REAL*8, INTENT(IN) :: dz
-
-    REAL*8, INTENT(IN) :: stpmax
-
-    REAL*8, DIMENSION(:), INTENT(IN) :: coeff_f
-
-    !> Updated solution
-    REAL*8, DIMENSION(:), INTENT(OUT) :: x_rel_new
-
-    !> Value of the scalar function at x
-    REAL*8, INTENT(OUT) :: scal_f
-
-    !> Values of the nonlinear functions at x
-    REAL*8, DIMENSION(:), INTENT(OUT) :: f_nl
-
-    !> Output quantity check is false on a normal exit 
-    LOGICAL, INTENT(OUT) :: check
-
-    INTERFACE
-       SUBROUTINE callf( x_rel , x_org , dz , coeff_f , f_nl , scal_f )
-
-         IMPLICIT NONE
-
-         REAL*8, INTENT(IN) :: x_rel(:)
-         REAL*8, INTENT(IN) :: x_org(:)
-         REAL*8, INTENT(IN) :: dz
-         REAL*8, INTENT(IN) :: coeff_f(:)
-         REAL*8, INTENT(OUT) :: f_nl(:)
-         REAL*8, INTENT(OUT) :: scal_f
-
-       END SUBROUTINE callf
-    END INTERFACE
-
-    REAL*8, PARAMETER :: TOLX=epsilon(x_rel_init)
-
-    INTEGER, DIMENSION(1) :: ndum
-    REAL*8 :: ALF , a,alam,alam2,alamin,b,disc
-    REAL*8 :: scal_f2
-    REAL*8 :: desc_dir_abs
-    REAL*8 :: rhs1 , rhs2 , slope, tmplam
-
-    ALF = 1.0d-4
-
-    IF ( size(grad_f) == size(desc_dir) .AND. size(grad_f) == size(x_rel_new)   &
-         .AND. size(x_rel_new) == size(x_rel_init) ) THEN
-
-       ndum = size(grad_f)
-
-    ELSE
-
-       WRITE(*,*) 'nrerror: an assert_eq failed with this tag:', 'lnsrch'
-       STOP 'program terminated by assert_eq4'
-
-    END IF
-
-    check = .FALSE.
-
-    desc_dir_abs = DSQRT( DOT_PRODUCT(desc_dir,desc_dir) )
-
-    IF ( desc_dir_abs > stpmax ) desc_dir(:) = desc_dir(:) * stpmax /           &
-         desc_dir_abs  
-
-    slope = DOT_PRODUCT(grad_f,desc_dir)
-
-    alamin = TOLX / MAXVAL( ABS( desc_dir(:)) / MAX( ABS( x_rel_init(:)) ,      &
-         1.D0 ) )
-
-    alamin = 1.D-20
-
-    IF ( alamin .EQ. 0.d0) THEN
-
-       x_rel_new(:) = x_rel_init(:)
-
-       WRITE(*,*) 'alam 0'
-
-       RETURN
-
-    END IF
-
-    alam = 1.0D0
-    alam2 = alam
-
-    optimal_step_search: DO
-
-       IF ( verbose_level .GE. 4 ) THEN
-
-          WRITE(*,*) 'alam',alam
-
-       END IF
-
-       x_rel_new = x_rel_init + alam * desc_dir
-
-       CALL callf( x_rel_new , x_org , dz , coeff_f , f_nl , scal_f )
-
-       scal_f2 = scal_f
-
-       IF ( verbose_level .GE. 4 ) THEN
-
-          WRITE(*,*) 'x',x_rel_new,x_rel_init
-          WRITE(*,*) 'lnsrch: effe_old,effe',scal_f_old,scal_f
-          READ(*,*)
-
-       END IF
-
-       IF ( alam < alamin ) THEN   
-          ! convergence on Delta_x
-
-          IF ( verbose_level .GE. 4 ) THEN
-
-             WRITE(*,*) ' convergence on Delta_x',alam,alamin
-
-          END IF
-
-          x_rel_new(:) = x_rel_init(:)
-          scal_f = scal_f_old
-          check = .TRUE.
-
-          EXIT optimal_step_search
-
-       ELSE IF ( scal_f .LE. scal_f_old + ALF * alam * slope ) THEN   
-
-          EXIT optimal_step_search
-
-       ELSE  
-
-          IF ( alam .EQ. 1.D0 ) THEN
-
-             tmplam = - slope / ( 2.0D0 * ( scal_f - scal_f_old - slope ) )
-
-          ELSE
-
-             rhs1 = scal_f - scal_f_old - alam*slope
-             rhs2 = scal_f2 - scal_f_old - alam2*slope
-
-             a = ( rhs1/alam**2.D0 - rhs2/alam2**2.D0 ) / ( alam - alam2 )
-             b = ( -alam2*rhs1/alam**2 + alam*rhs2/alam2**2 ) / ( alam - alam2 )
-
-             IF ( a .EQ. 0.D0 ) THEN
-
-                tmplam = - slope / ( 2.0D0 * b )
-
-             ELSE
-
-                disc = b*b - 3.0D0*a*slope
-
-                IF ( disc .LT. 0.D0 ) THEN
-
-                   tmplam = 0.5D0 * alam
-
-                ELSE IF ( b .LE. 0.D0 ) THEN
-
-                   tmplam = ( - b + DSQRT(disc) ) / ( 3.D0 * a )
-
-                ELSE
-
-                   tmplam = - slope / ( b + DSQRT(disc) )
-
-                ENDIF
-
-             END IF
-
-             IF ( tmplam .GT. 0.5D0*alam ) tmplam = 0.5D0 * alam
-
-          END IF
-
-       END IF
-
-       alam2 = alam
-       scal_f2 = scal_f
-       alam = MAX( tmplam , 0.1D0*alam )
-
-    END DO optimal_step_search
-
-  END SUBROUTINE steady_lnsrch
-
-  !******************************************************************************
   !> \brief Linear extrapolation of the solution
   !
   !> This subroutine extrapolate linearly some primitive variables of the 
@@ -2108,6 +1284,8 @@ CONTAINS
     eps_extrap = 1.D-10
 
     extrap_flag = 0
+    extrap_z_p = zeta
+    extrap_z_mach = zeta
 
     !--- check on small values of the phisical variables ------------------------
 

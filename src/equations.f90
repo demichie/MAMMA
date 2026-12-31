@@ -166,6 +166,8 @@ CONTAINS
 
     ! crystal variables
     IF ( method_of_moments_flag ) THEN
+       ! rho_c must correspond to this trial state, including in the Jacobian.
+       CALL eval_densities_mom
        
        DO i = 1,n_cry
 
@@ -173,19 +175,23 @@ CONTAINS
 
              DO k = 1 , 2         
   
-                mom_cry( i , j , k ) = qp( idx_cry_first + 2 * n_mom * ( i - 1 ) + 2 * j + k - 1 ) 
+                mom_cry( i , j , k ) = qp( idx_cry_first + 2 * n_mom * ( i - 1 ) + 2 * j + k - 1 )
 
              END DO
 
           END DO
           
-          beta( i ) = MAX( MIN( REAL( SUM( mom_cry( i , 1 , 1 : 2 ) ) / alfa_1 / rho_c( i ) ) , beta_max( i ) ), beta0( i ) )
+          ! First mass moments of the two populations give crystal mass
+          ! per bulk volume. Keep the complex perturbation inside the bounds.
+          beta(i) = SUM(mom_cry(i,1,:)) / (alfa_1*rho_c(i))
+          IF (REAL(beta(i))<beta0(i)) beta(i)=beta0(i)
+          IF (REAL(beta(i))>beta_max(i)) beta(i)=beta_max(i)
 
        END DO
 
        DO i = 1 , n_components
 
-          rhoB_components( i ) = qp( idx_components_eqn_first - 1 + i ) 
+          rhoB_components( i ) = qp( idx_components_eqn_first - 1 + i )
 
        ENDDO
 
@@ -195,7 +201,7 @@ CONTAINS
 
           DO j = 1,n_components
 
-             sum_rhoB_components( i ) = sum_rhoB_components( i ) + rhoB_components( j ) * rel_cry_components( j , i ) 
+             sum_rhoB_components( i ) = sum_rhoB_components( i ) + rhoB_components( j ) * rel_cry_components( j , i )
 
           END DO
 
@@ -209,7 +215,7 @@ CONTAINS
        
     ! Lithics
     alfa_l_1 = qp( idx_lithics )
-       
+
     ! eval_densities requires: beta, x_d_md , p_1 , p_2 , T, alfa_l_1
     CALL eval_densities
 
@@ -225,7 +231,7 @@ CONTAINS
 
     x_m_1 = DCMPLX( 1.D0 , 0.D0 ) - SUM( x_d_1 ) - SUM( x_c_1 ) - x_l_1
 
-    alfa_d_1( 1 : n_gas ) = rho_1 * x_d_1( 1 : n_gas ) / rho_d( 1 : n_gas ) 
+    alfa_d_1( 1 : n_gas ) = rho_1 * x_d_1( 1 : n_gas ) / rho_d( 1 : n_gas )
 
     alfa_m_1 = rho_1 * x_m_1 / rho_m
 
@@ -294,7 +300,7 @@ CONTAINS
     END DO
 
     CALL phys_var_qp( c_qp = qp )
-    
+
     CALL eos
 
     CALL f_beta_eq
@@ -394,7 +400,7 @@ CONTAINS
     !---- Volumetric Fraction First Phase ---------------------------------------
     IF ( p_relax_model .EQ. 'single' ) THEN
 
-       flux( idx_vol1_eqn ) = DCMPLX( 0.D0 , 0.D0 ) 
+       flux( idx_vol1_eqn ) = DCMPLX( 0.D0 , 0.D0 )
 
     ELSE
 
@@ -423,7 +429,7 @@ CONTAINS
     !---- Relative Velocity -----------------------------------------------------
     IF ( drag_funct_model .EQ. 'single_velocity' ) THEN
 
-       flux( idx_rel_vel_eqn ) = DCMPLX( 0.D0 , 0.D0 ) 
+       flux( idx_rel_vel_eqn ) = DCMPLX( 0.D0 , 0.D0 )
 
     ELSE
 
@@ -843,13 +849,13 @@ CONTAINS
 
     force_term( idx_mix_mom_eqn ) = force_term(idx_mix_mom_eqn) + visc_force_2    &
          + visc_force_1
-         
+
     ! Term for the relative velocity equation -----------------------------------
     force_term( idx_rel_vel_eqn ) = DCMPLX( 0.0 , 0.0 )
 
     IF ( drag_funct_model .EQ. 'single_velocity' ) THEN
 
-       force_term( idx_rel_vel_eqn ) = DCMPLX( 0.D0 , 0.D0 ) 
+       force_term( idx_rel_vel_eqn ) = DCMPLX( 0.D0 , 0.D0 )
 
     ELSE
 
@@ -968,7 +974,7 @@ CONTAINS
     ! --- TOTAL MASS SOURCE TERM ------------------------------------------------
     IF ( lateral_degassing ) THEN
 
-       source_term( idx_mix_mass_eqn ) = - 2.D0 * q_lat * radius * f_eccen_a 
+       source_term( idx_mix_mass_eqn ) = - 2.D0 * q_lat * radius * f_eccen_a
 
     ELSE
 
@@ -978,11 +984,11 @@ CONTAINS
 
     IF ( ( zeta_lith .GT. min_z_lithics_influx ) .AND.                            &
             ( zeta_lith .LT. max_z_lithics_influx ) ) THEN
-    
+
        source_term( idx_mix_mass_eqn ) = source_term( idx_mix_mass_eqn ) +             &
           frag_eff * 2.D0 * total_lithics_flux * radius * f_eccen_a / ( max_z_lithics_influx -  &
           min_z_lithics_influx )
-    
+
     END IF
 
     IF ( ext_water_flag ) THEN
@@ -1106,10 +1112,10 @@ CONTAINS
           END IF
 
        END IF
-       
+
        IF ( ( zeta_lith .GT. min_z_lithics_influx ) .AND.                            &
             ( zeta_lith .LT. max_z_lithics_influx ) ) THEN
-       
+
           source_term( idx_mix_engy_eqn ) = source_term( idx_mix_engy_eqn )        &
               + frag_eff * 2.D0 * radius * f_eccen_a * total_lithics_flux * cv_l * T_l /    &
               ( max_z_lithics_influx - min_z_lithics_influx )
@@ -1191,7 +1197,7 @@ CONTAINS
           f_eccen_a / ( max_z_lithics_influx - min_z_lithics_influx )
 
     ELSE
-       
+
        source_term( idx_lithics_eqn ) = DCMPLX( 0.D0 , 0.D0 )
 
     END IF
@@ -1212,7 +1218,7 @@ CONTAINS
 
     IMPLICIT NONE
 
-    REAL*8, INTENT(OUT) :: expl_forces_term( n_eqns )  !< explicit forces 
+    REAL*8, INTENT(OUT) :: expl_forces_term( n_eqns )  !< explicit forces
 
     INTEGER :: i 
 

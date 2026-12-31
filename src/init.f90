@@ -16,7 +16,7 @@ MODULE init
 
   USE parameters, ONLY : idx_p1 , idx_p2 , idx_u1 , idx_u2 , idx_T ,	&
        idx_xd_first , idx_xd_last , idx_alfa_first , idx_alfa_last ,	&
-       idx_cry_first , idx_cry_last, idx_lithics , idx_components_first ,	& 
+       idx_cry_first , idx_cry_last, idx_lithics , idx_components_first ,	&
        idx_components_last
 
   USE parameters, ONLY : idx_mix_mass_eqn , idx_vol1_eqn , idx_mix_mom_eqn ,	&
@@ -28,8 +28,8 @@ MODULE init
   IMPLICIT none
 
   REAL*8 :: alfa1_in		!< Inlet first phase volume fraction
-  REAL*8 :: p1_in		!< Inlet first phase pressure 
-  REAL*8 :: p2_in		!< Inlet second phase pressure 
+  REAL*8 :: p1_in		!< Inlet first phase pressure
+  REAL*8 :: p2_in		!< Inlet second phase pressure
   REAL*8 :: delta_p_in		!< Inlet pressure difference ( p2 - p1 )
   REAL*8 :: u1_in		!< Inlet first phase velocity
   REAL*8 :: u2_in		!< Inlet second phase velocity
@@ -60,7 +60,7 @@ CONTAINS
 
     ! external variables
     USE constitutive, ONLY : p_1 , p_2 , T , x_d_md , x_g , alfa_g_2
-    USE constitutive, ONLY : x_ex_dis_in , x_d_md_eq , beta , beta_eq 
+    USE constitutive, ONLY : x_ex_dis_in , x_d_md_eq , beta , beta_eq
     USE constitutive, ONLY : rho_2 , rho_md , rho_g , rho_1 , rho_c , rho_l
     USE constitutive, ONLY : bar_p_m , gamma_m , cv_m
     USE constitutive, ONLY : bar_p_c , gamma_c , cv_c
@@ -93,7 +93,7 @@ CONTAINS
 
     REAL*8 :: xd_md_tot
     REAL*8 :: xtot_in
-    REAL*8 :: aux_norm
+    REAL*8 :: aux_norm, beta_seed
     REAL*8 :: wt_norm( 1 : 12 )
 
     INTEGER :: i , j , k
@@ -101,7 +101,7 @@ CONTAINS
     REAL*8 :: error_iter
 
     p2_in = p1_in + delta_p_in
-    
+
     ! Evaluate the initial crystal volume fraction
 
     p_1 = DCMPLX( p1_in , 0.D0 ) 
@@ -111,7 +111,7 @@ CONTAINS
     ! Evaluate the initial dissolved gas mass fraction
 
     r_rho_md = REAL( ( p_1 + bar_p_m ) / ( T * cv_m * ( gamma_m - 1.D0 ) ) )
-    rho_md = DCMPLX( r_rho_md , 0.0 )    
+    rho_md = DCMPLX( r_rho_md , 0.0 )
     
     r_rho_c( 1 : n_cry ) = REAL( ( p_1 + bar_p_c( 1 : n_cry ) ) / ( T * cv_c( 1 : n_cry ) * &
          ( gamma_c( 1 : n_cry ) - DCMPLX( 1.D0 , 0.D0 ) ) ) )
@@ -156,9 +156,9 @@ CONTAINS
        END IF       
 
        beta = DCMPLX( beta_in( 1 : n_cry ) , 0.D0 )
-       
+
        alfa_l_1_in = DCMPLX( 0.D0 , 0.D0 )
-       
+
        alfa_l_1 = alfa_l_1_in
        
        DO i=1,n_gas
@@ -180,7 +180,7 @@ CONTAINS
        r_rho_md = REAL( rho_md )
        
        xd_md_tot = SUM( xd_md_in( 1 : n_gas ) )
-       xtot_in = SUM( x_ex_dis_in( 1 : n_gas ) ) 
+       xtot_in = SUM( x_ex_dis_in( 1 : n_gas ) )
        
        IF ( n_gas .EQ. 1 ) THEN
           
@@ -235,7 +235,7 @@ CONTAINS
     idx_alfa_first = 5 + n_gas + 1
     idx_alfa_last = 5 + 2 * n_gas
     idx_cry_first = 6 + 2 * n_gas
-    
+
     idx_mix_mass_eqn = 1
     idx_vol1_eqn = 2
     idx_mix_mom_eqn = 3
@@ -259,10 +259,10 @@ CONTAINS
        idx_components_eqn_last = 6 + 2 * n_gas + 2 * n_cry * n_mom + n_components
 
     ELSE
-    
-       idx_cry_last = 5 + 2 * n_gas + n_cry   
+
+       idx_cry_last = 5 + 2 * n_gas + n_cry
        idx_cry_eqn_last = 5 + 2 * n_gas + n_cry
-       idx_lithics = 6 + 2 * n_gas + n_cry  
+       idx_lithics = 6 + 2 * n_gas + n_cry
        idx_lithics_eqn = 6 + 2 * n_gas + n_cry
        
     END IF
@@ -290,7 +290,7 @@ CONTAINS
     DO i = 1 , n_gas
 
        qp(idx) = xd_md_in( i )
-       
+
        idx = idx + 1
 
     END DO
@@ -301,7 +301,7 @@ CONTAINS
     DO i = 1,n_gas
               
        qp( idx ) = alfa_g_in( i )
-       
+
        idx = idx + 1
 
     END DO
@@ -315,21 +315,12 @@ CONTAINS
  
        DO i = 1 , n_cry
 
+          ! Microlites and phenocrysts share the prescribed solid inventory.
+          beta_seed = MIN(1.D-5,beta_in(i))
           DO j = 0 , n_mom-1
-
-             ! k is the index for microlith and phenocryst
+             mom_cry(i,j,1) = beta_seed * alfa1_in * REAL(rho_c(i)) * M_nucleus_in(i)**(j-1)
+             mom_cry(i,j,2) = (beta_in(i)-beta_seed) * alfa1_in * REAL(rho_c(i)) * M0_cry_in(i)**(j-1)
              DO k = 1 , 2
-  
-                IF(k .EQ. 2) THEN
-
-                    mom_cry( i , j , k ) = beta_in(i) * alfa1_in * REAL(rho_c(i)) * M0_cry_in(i) ** j / M0_cry_in(i) ** 1.0 
-                
-                ELSE
-
-                    mom_cry( i , j , k ) = 1E-5 * alfa1_in * REAL(rho_c(i)) * M_nucleus_in(i) ** j  / M_nucleus_in(i) ** 1.0 
-
-                END IF 
-                
                 qp(idx) = mom_cry( i , j , k )
                 
                 idx = idx + 1
