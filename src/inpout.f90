@@ -51,7 +51,7 @@ MODULE inpout
 
   ! -- Variables for the namelist CRYSTALS_PARAMETERS
   USE constitutive, ONLY : rho0_c , C0_c , cv_c , gamma_c , p0_c , T0_c ,       &
-       bar_e_c , bar_p_c , s0_c , beta0 , beta_max , crystallization_model
+       bar_e_c , bar_p_c , s0_c , beta0 , beta_max , beta_cap_width , crystallization_model
 
   ! -- Variables for the namelist MELT_PARAMETERS
   USE constitutive, ONLY : rho0_m , C0_m , cv_m , gamma_m , p0_m , T0_m ,       &
@@ -146,7 +146,7 @@ MODULE inpout
        bar_e_d , s0_d , exsol_model , solub , solub_exp
 
   NAMELIST / crystals_parameters / rho0_c , C0_c , cv_c , gamma_c , p0_c ,      &
-       bar_e_c , s0_c , beta0 , beta_max, crystallization_model
+       bar_e_c , s0_c , beta0 , beta_max, beta_cap_width, crystallization_model
 
   NAMELIST / melt_parameters / rho0_m , C0_m , cv_m , gamma_m , p0_m ,          &
        bar_e_m , s0_m
@@ -794,7 +794,7 @@ CONTAINS
     IF ( u1_in .GT. 0.D0 ) THEN
 
        IF ( shooting .EQV. .TRUE.) THEN
-          WRITE(*,*) 'Shooting technique to search for inlet velocity'
+          WRITE(*,*) 'Solving for inlet velocity'
        ELSE
           WRITE(*,*) 'Single run: no shooting'
        END IF
@@ -802,7 +802,7 @@ CONTAINS
     ELSE
 
        shooting = .TRUE.
-       WRITE(*,*) 'Shooting technique to search for inlet velocity'
+       WRITE(*,*) 'Solving for inlet velocity'
 
     END IF
 
@@ -871,6 +871,7 @@ CONTAINS
          gamma_d(1:n_gas) * p0_d(1:n_gas) ) / gamma_d(1:n_gas)
 
     ! ------- READ crystals_parameters NAMELIST ---------------------------------
+    beta_cap_width = 0.D0
     READ(input_unit, crystals_parameters , IOSTAT = ios )
 
     IF ( ios .NE. 0 ) THEN
@@ -886,6 +887,14 @@ CONTAINS
        
     END IF
     
+    IF (.NOT.(beta_cap_width >= 0.D0)) ERROR STOP 'Invalid BETA_CAP_WIDTH'
+    IF (beta_cap_width > 0.D0) THEN
+       IF (crystallization_model /= 'Vitturi2010' .OR. method_of_moments_flag) &
+            ERROR STOP 'BETA_CAP_WIDTH requires Vitturi2010 without moments'
+       IF (ANY(beta_max-beta0 < beta_cap_width)) &
+            ERROR STOP 'BETA_CAP_WIDTH exceeds BETA_MAX - BETA0'
+    END IF
+
     T0_c(1:n_cry) = C0_c(1:n_cry) **2.D0 / ( cv_c(1:n_cry) * gamma_c(1:n_cry)   &
          * ( gamma_c(1:n_cry) - 1.D0 ) )
 

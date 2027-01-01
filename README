@@ -32,9 +32,45 @@ balance and grid checks are described in EXAMPLES/verifica_originali/momenti/REA
 Steady solver
 -------------
 
-The scaled Newton solver is used automatically. With SHOOTING=T, U1_IN is
-an initial estimate. A missing or nonpositive estimate starts at 1 m/s.
-With SHOOTING=F the solver uses the specified inlet velocity directly.
+With SHOOTING=T, MAMMA determines inlet velocity automatically. The native
+Fortran global solver is the default for the supported configurations below.
+The executable needs only the usual input files, BLAS and LAPACK. Python
+is used for regression checks and comparisons with the independent prototype.
+
+The global solver supports isothermal flow with one or two gases, one
+crystal population, instantaneous fragmentation by volume fraction,
+Forchheimer drag, constant pressure relaxation, no lateral degassing and
+zero lithic influx. It uses a preliminary sequence of adaptive integrations
+to initialise the column and select the outlet branch. U1_IN is a starting
+estimate (1 m/s if nonpositive). Newton then solves the entire BDF2 column
+with LAPACK DGBSV. The inlet velocities are independent unknowns. The
+outlet enforces either Mach one or the imposed liquid pressure, together
+with zero gradient of the gas-liquid pressure difference.
+
+The solver resolves the Vitturi2010 crystal cap on a local mesh, using a
+regularisation half-width of 1e-4 if the input width is zero, limited by
+the available interval. At fragmentation the solver tries asymptotic
+matching when the relaxation scales separate by a factor of at least 100
+and both layers fit inside adjacent cells. Otherwise it refines the mesh
+locally and solves the full system again. The standard profile contains
+the global grid and the fragmentation node. The condensed subgrid used
+for asymptotic matching is internal.
+
+The console reports "Solver: global BDF2" or "Solver: shooting". Unsupported
+configurations (including the method of moments) use shooting. If the
+global calculation fails its numerical checks, MAMMA reports the failure
+and retries with shooting before writing the solution. With SHOOTING=F
+and a positive velocity, the prescribed-velocity integration is retained.
+All paths use the existing output formats.
+
+The global solver uses DZ_LIMIT and STEP_TOL to size the background mesh.
+Local patches replace the cells around the events. Single-gas calculations
+compare consecutive mesh levels. For two gases a finer mesh is tried if
+Newton fails. The reported global dV/V is the last relative Newton update
+of inlet velocity. EPS_CONV and MACH_TOL apply to the shooting branch.
+
+Shooting and preliminary integrations
+--------------------------------------
 
 In STEADY_BOUNDARY_CONDITIONS, DZ_LIMIT optionally caps the adaptive
 step in metres. STEP_TOL (default 0.001) bounds the maximum difference
@@ -43,9 +79,9 @@ between one full and two half steps, divided componentwise by
 To study spatial refinement, halve DZ_LIMIT and divide STEP_TOL by
 four for each level, keeping the shooting tolerances fixed.
 
-With SHOOTING=T the solver builds the mesh with 75% of STEP_TOL.
+The shooting solver builds its reference mesh with 75% of STEP_TOL.
 During the final bisections it reuses a subcritical reference mesh,
-rechecking the upper bracket, the local errors and fragmentation.
+rechecking both endpoints, the local errors and fragmentation.
 If a trial stalls during bisection, the solver retries the same velocity
 on a fresh adaptive grid. It also rebuilds the grid when the bracket
 reaches roundoff without resolving the outlet condition. Both bounds
@@ -56,8 +92,14 @@ must be at least P_OUT and Mach must not exceed one. In addition,
 either the relative pressure excess must be within EPS_CONV or the
 Mach deficit must be within MACH_TOL (default 0.001).
 
-For tabulated geometry, RADIUS_MODEL accepts external, external_c1 and
-external_c2. The PARICUTIN regression inputs use external_c2.
+All conduit geometries use monotone C2 quintic Hermite interpolation
+of the geometry samples. The same profile supplies the radius and the
+derivative of its square. For trans4_eccen the radius follows the
+interpolated eccentricity to keep the minor semi-axis constant.
+For tabulated geometry, external, external_c1 and external_c2 are aliases.
+Existing inputs need no changes. Older linear or cubic interpolation
+results may differ between samples. COMP_CELLS sets the sampling grid.
+Run sh tests/geometry_c2.sh to check all geometry models.
 
 A Matlab script (plot_solution.m) is provided in the PLOTTING_SCRIPTS folder to plot the results.
 

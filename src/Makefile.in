@@ -101,7 +101,7 @@ PROGRAMS = $(bin_PROGRAMS)
 am_MAMMA_OBJECTS = geometry.$(OBJEXT) parameters.$(OBJEXT) \
 	melts_fit.$(OBJEXT) complexify.$(OBJEXT) \
 	constitutive.$(OBJEXT) equations.$(OBJEXT) init.$(OBJEXT) \
-	inpout.$(OBJEXT) steady_solver.$(OBJEXT) c_main.$(OBJEXT)
+	inpout.$(OBJEXT) steady_solver.$(OBJEXT) global_solver.$(OBJEXT) c_main.$(OBJEXT)
 MAMMA_OBJECTS = $(am_MAMMA_OBJECTS)
 MAMMA_LDADD = $(LDADD)
 AM_V_P = $(am__v_P_@AM_V@)
@@ -250,6 +250,7 @@ MAMMA_SOURCES = \
                 init.f90 \
                 inpout.f90 \
                 steady_solver.f90 \
+                global_solver.f90 \
                 c_main.f90 
 
 FCDEBUGFLAGS = -Wall -g
@@ -555,3 +556,12 @@ uninstall-am: uninstall-binPROGRAMS
 # Tell versions [3.59,3.63) of GNU make to not export all variables.
 # Otherwise a system limit (for SysV at least) may be exceeded.
 .NOEXPORT:
+
+# Fortran module dependencies, including parallel and incremental builds.
+melts_fit.o: parameters.o
+constitutive.o: complexify.o geometry.o melts_fit.o parameters.o
+equations.o init.o: constitutive.o
+inpout.o: equations.o init.o
+steady_solver.o: inpout.o
+global_solver.o: steady_solver.o
+c_main.o: global_solver.o

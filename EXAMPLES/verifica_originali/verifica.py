@@ -62,7 +62,7 @@ def analyze(d):
                 bad.append(k)
     if len(dk) != 10 or not all(ok(v, y) for v, y in zip(dk, [gas(x), *x[1:6], mach, u, q[-1], get(out, 'Fragmentation')])):
         bad.append('dakota')
-    frag = next((x for x in a if gas(x) >= par('FRAG_THR')),
+    frag = next((x for x in a if gas(x) >= par('FRAG_THR')-1.e-12),
                 None) if 'EXPLOSIVE_FLAG=T' in inp else None
     if frag and gas(frag)-par('FRAG_THR') > 1.01e-9:
         bad.append('soglia')

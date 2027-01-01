@@ -35,6 +35,14 @@ def run(name):
                                     stdout=stream, stderr=subprocess.STDOUT, timeout=1400)
         if result.returncode or 'Saved outlet' not in log.read_text():
             raise RuntimeError(name + '\n' + log.read_text()[-1500:])
+        output = log.read_text()
+        expected = 'Solver: shooting' if name == 'MoM' else 'Solver: global BDF2'
+        if expected not in output:
+            raise RuntimeError(f'{name} expected {expected}\n{output[-1500:]}')
+        if name not in ('MoM', 'SHV'):
+            layer = 'local refinement' if name.startswith('ST_') else 'asymptotic'
+            if 'Fragmentation: ' + layer not in output:
+                raise RuntimeError(f'{name} expected {layer}\n{output[-1500:]}')
         row = check(d.parent) if name == 'MoM' else analyze(d)
         if not row or row[2] != 'OK':
             raise RuntimeError((name, row))

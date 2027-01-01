@@ -36,9 +36,8 @@ MODULE geometry
   !> - 'trans1'          => two equivalent radii and a transition zone, constant eccentricity
   !> - 'trans2'          => a zone with high equivalent radius, constant eccentricity 
   !> - 'trans3'          => constant equivalent radius in lower portion and linearly variable upper portion, constant eccentricity
-  !> - 'external'        => linear interpolation of external radius and eccentricity
-  !> - 'external_c1'     => monotone cubic Hermite interpolation
-  !> - 'external_c2'     => monotone quintic Hermite interpolation
+  !> - 'external', 'external_c1', 'external_c2' => tabulated radius and eccentricity
+  !> All models use monotone C2 interpolation between geometry samples.
   !> - 'linear_eccen'	 => constant equivalent radius, linear change in eccentricity
   !> - 'trans1_eccen'    => constant equivalent radius, two eccentricities and a transitional zone
   !> - 'trans4_eccen'    => constant minimum semi-axis, two eccentricities and a transitional zone
@@ -278,7 +277,20 @@ CONTAINS
     INTEGER, INTENT(IN) :: k
     REAL*8 :: left,right
     node_slope=0.D0
-    IF (k<=1 .OR. k>=SIZE(y)) RETURN
+    IF (k<=1 .OR. k>=SIZE(y)) THEN
+       ! Keep straight built-in profiles straight up to the endpoints.
+       ! Tabulated profiles retain the original external_c2 end conditions.
+       SELECT CASE (radius_model)
+       CASE ('external','external_c1','external_c2')
+          RETURN
+       END SELECT
+       IF (k==1) THEN
+          node_slope=(y(2)-y(1))/(z_stag(2)-z_stag(1))
+       ELSE
+          node_slope=(y(k)-y(k-1))/(z_stag(k)-z_stag(k-1))
+       END IF
+       RETURN
+    END IF
     left=(y(k)-y(k-1))/(z_stag(k)-z_stag(k-1))
     right=(y(k+1)-y(k))/(z_stag(k+1)-z_stag(k))
     IF (left*right>0.D0) node_slope=SIGN(MIN(ABS(left),ABS(right)),left)
@@ -293,19 +305,12 @@ CONTAINS
     delta=y(k+1)-y(k)
     m0=h*node_slope(y,k)
     m1=h*node_slope(y,k+1)
-    IF (radius_model=='external_c2') THEN
-       ! Quintic Hermite with zero curvature at both ends.
-       a=10.D0*delta-6.D0*m0-4.D0*m1
-       b=-15.D0*delta+8.D0*m0+7.D0*m1
-       c=6.D0*delta-3.D0*(m0+m1)
-       value=y(k)+x*(m0+x*x*(a+x*(b+x*c)))
-       slope=(m0+x*x*(3.D0*a+x*(4.D0*b+5.D0*c*x)))/h
-    ELSE
-       a=3.D0*delta-2.D0*m0-m1
-       b=-2.D0*delta+m0+m1
-       value=y(k)+x*(m0+x*(a+x*b))
-       slope=(m0+x*(2.D0*a+3.D0*b*x))/h
-    END IF
+    ! Quintic Hermite with zero curvature at both ends.
+    a=10.D0*delta-6.D0*m0-4.D0*m1
+    b=-15.D0*delta+8.D0*m0+7.D0*m1
+    c=6.D0*delta-3.D0*(m0+m1)
+    value=y(k)+x*(m0+x*x*(a+x*(b+x*c)))
+    slope=(m0+x*x*(3.D0*a+x*(4.D0*b+5.D0*c*x)))/h
     IF (x==1.D0) THEN
        value=y(k+1)
        slope=m1/h
@@ -332,16 +337,15 @@ CONTAINS
     
     coeff_interp = ( zeta - z_stag( z_idx ) ) / ( z_stag( z_idx + 1 ) - z_stag( z_idx ) )
 
-    IF (radius_model=='external_c1'.OR.radius_model=='external_c2') THEN
-       CALL profile_value(radius_stag,z_idx,coeff_interp,radius,dr)
-       CALL profile_value(eccen_stag,z_idx,coeff_interp,eccen_aux1,de)
-       d_qradius=2.D0*radius*dr
+    CALL profile_value(eccen_stag,z_idx,coeff_interp,eccen_aux1,de)
+    IF (radius_model=='trans4_eccen') THEN
+       ! Keep the minor semi-axis fixed also between samples.
+       radius=eccen_axis_b/(1.D0-eccen_aux1**2)**0.25D0
+       dr=0.5D0*radius*eccen_aux1*de/(1.D0-eccen_aux1**2)
     ELSE
-       radius = coeff_interp * radius_stag(z_idx+1) + (1.D0-coeff_interp) * radius_stag(z_idx)
-       d_qradius = 2.D0 * radius * (radius_stag(z_idx+1)-radius_stag(z_idx)) / &
-            (z_stag(z_idx+1)-z_stag(z_idx))
-       eccen_aux1 = coeff_interp * eccen_stag(z_idx+1) + (1.D0-coeff_interp) * eccen_stag(z_idx)
+       CALL profile_value(radius_stag,z_idx,coeff_interp,radius,dr)
     END IF
+    d_qradius=2.D0*radius*dr
     eccen_aux2 = (1.D0 - eccen_aux1 ** 2.D0) ** (0.5D0)
 
     f_eccen_a =  ( 3.D0 * (1.D0 + eccen_aux2 ) - ((3.D0 + eccen_aux2) *  &

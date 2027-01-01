@@ -268,6 +268,8 @@ MODULE constitutive
 
   !> maximum crystal volume fraction
   REAL*8, ALLOCATABLE :: beta_max(:)
+  ! Half-width in absolute crystal volume fraction. Zero retains the hard cap.
+  REAL*8 :: beta_cap_width = 0.D0
 
   !> Model for the equilibrium crystal volume fraction:\n
   !> - 'Vitturi2010'    => Eq. 4 of de' Michieli Vitturi et al. 2010;ç
@@ -1000,6 +1002,23 @@ CONTAINS
 
   END SUBROUTINE f_xdis_eq
 
+  ! Symmetric C2 join between identity and a constant. Branch only on
+  ! the real part so complex-step Jacobians retain the full derivative.
+  PURE COMPLEX*16 FUNCTION crystal_cap_c2(x,cap,w) RESULT(y)
+    IMPLICIT NONE
+    COMPLEX*16, INTENT(IN) :: x
+    REAL*8, INTENT(IN) :: cap,w
+    COMPLEX*16 :: t
+    IF ( DBLE(x) <= cap-w ) THEN
+       y=x
+    ELSE IF ( DBLE(x) >= cap+w ) THEN
+       y=cap
+    ELSE
+       t=(x-cap+w)/(2.D0*w)
+       y=x-w*t**3*(2.D0-t)
+    END IF
+  END FUNCTION crystal_cap_c2
+
   !*****************************************************************************
   !> @author 
   !> Mattia de' Michieli Vitturi
@@ -1211,7 +1230,11 @@ CONTAINS
           !----------------------------------------------------------------------
           
           beta_eq(j) = MAX( beta0(j) , beta_eq(j) )
-          beta_eq(j) = MIN( beta_max(j) , beta_eq(j) )
+          IF (beta_cap_width > 0.D0) THEN
+             beta_eq(j) = crystal_cap_c2(beta_eq(j),beta_max(j),beta_cap_width)
+          ELSE
+             beta_eq(j) = MIN( beta_max(j) , beta_eq(j) )
+          END IF
 
        END DO
 

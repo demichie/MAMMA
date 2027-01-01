@@ -98,7 +98,7 @@ CONTAINS
     REAL*8 :: mach
     REAL*8 :: V_temp, failed_upper, accepted_p, accepted_mach
     LOGICAL :: have_low, have_high, flag_output
-    LOGICAL :: verify_high, accepted_mesh
+    LOGICAL :: verify_low, verify_high, accepted_mesh
     REAL*8 :: expansion, retry_velocity
     INTEGER :: rebuilds
     LOGICAL :: rebuilding
@@ -244,6 +244,7 @@ CONTAINS
     WRITE(*,*) 'Initial shooting bracket',V_0,V_2
 
     check_flow_rate = .FALSE.
+    verify_low=.FALSE.
     verify_high=.FALSE.
     accepted_mesh=.FALSE.
     rebuilding=.FALSE.
@@ -258,12 +259,12 @@ CONTAINS
        IF (iter>120) ERROR STOP 'Shooting iteration limit reached'
        ! Once the bracket is at roundoff, more bisections cannot resolve
        ! a jump in the discrete outlet residual. Rebuild both endpoints.
-       IF (.NOT.rebuilding.AND..NOT.verify_high.AND. &
+       IF (.NOT.rebuilding.AND..NOT.verify_low.AND..NOT.verify_high.AND. &
             V_2-V_0<=64.D0*SPACING(V_0)) THEN
           WRITE(*,*) 'Unresolved outlet on reference mesh',V_0,V_2,accepted_p,accepted_mach
           CALL restart_mesh(V_0)
        END IF
-       IF (rebuilding) THEN
+       IF (rebuilding.OR.verify_low) THEN
           V_1=retry_velocity
        ELSE IF (verify_high) THEN
           V_1=V_2
@@ -312,6 +313,25 @@ CONTAINS
           V_2=V_1+expansion
           rebuilding=.FALSE.
        END IF
+       ! The lower bound came from a freely adapted integration. Replaying
+       ! that trajectory can change its sign, e.g. near fragmentation.
+       ! Never bisect or accept until both signs refer to the current mesh.
+       IF (verify_low) THEN
+          IF (.NOT.increase_flow_rate) THEN
+             V_2=V_1
+             retry_velocity=MAX(0.5D0*V_1,V_1-expansion)
+             expansion=2.D0*expansion
+             CYCLE
+          END IF
+          V_0=V_1
+          accepted_p=MIN(r_p_1,r_p_2)
+          accepted_mach=mach
+          accepted_mesh=.TRUE.
+          expansion=V_2-V_0
+          verify_low=.FALSE.
+          verify_high=.TRUE.
+          CYCLE
+       END IF
        ! Keep the admissible endpoint even when the last trial stopped
        ! below the vent. Never save a supercritical or underpressure trial.
        IF (increase_flow_rate) THEN
@@ -325,10 +345,11 @@ CONTAINS
              CYCLE
           END IF
           ! Prevent discontinuous changes of the adaptive mesh from
-          ! dominating small outlet residuals. Recheck the upper bound.
+          ! dominating small outlet residuals. Recheck both bounds.
           IF (.NOT.reuse_mesh.AND.(V_2-V_0<1.D-3*V_0.OR.rebuilds>0)) THEN
              reuse_mesh=.TRUE.
-             verify_high=.TRUE.
+             verify_low=.TRUE.
+             retry_velocity=V_0
              expansion=V_2-V_0
              WRITE(*,*) 'Reference grid for shooting',node_count
              CYCLE
@@ -383,6 +404,7 @@ CONTAINS
       retry_velocity=velocity
       expansion=MAX(V_2-V_0,eps_conv*velocity,128.D0*SPACING(velocity))
       reuse_mesh=.FALSE.
+      verify_low=.FALSE.
       verify_high=.FALSE.
       rebuilding=.TRUE.
       WRITE(*,*) 'Rebuilding shooting mesh at inlet velocity',velocity
@@ -412,7 +434,7 @@ CONTAINS
   !******************************************************************************
 
   SUBROUTINE integrate_equations( qp , flag_output , extrap_z , extrap_z_p ,    &
-       extrap_z_mach , extrap_flag , r_p_1 , r_p_2 , mach )
+       extrap_z_mach , extrap_flag , r_p_1 , r_p_2 , mach , sample )
 
     ! external procedures
 
@@ -450,6 +472,13 @@ CONTAINS
 
     IMPLICIT NONE
 
+    interface
+       subroutine sample(x,v,fragmented)
+         real*8,intent(in)::x,v(:)
+         logical,intent(in)::fragmented
+       end subroutine
+    end interface
+    optional :: sample
     REAL*8, INTENT(INOUT) :: qp(n_eqns)
     LOGICAL, INTENT(IN) :: flag_output
     REAL*8,INTENT(OUT) :: extrap_z , extrap_z_p , extrap_z_mach
@@ -521,7 +550,7 @@ CONTAINS
     step_budget=10*comp_cells
     step_budget=MAX(step_budget,10*CEILING((zN-z0)/dz_max))
     dz = dz_max
-    IF (shooting.AND..NOT.reuse_mesh) THEN
+    IF (shooting.AND..NOT.reuse_mesh.AND..NOT.present(sample)) THEN
        IF (.NOT.ALLOCATED(nodes)) ALLOCATE(nodes(step_budget))
        event_node=0
        node_count=0
@@ -562,6 +591,10 @@ CONTAINS
 
           WRITE(*,*)'Convergence error: Too many iterations'
           WRITE(*,*)'counter = ', counter
+          if (present(sample)) then
+             extrap_flag=6
+             return
+          end if
           ERROR STOP 'Spatial integration failed'
 
        END IF
@@ -609,7 +642,13 @@ CONTAINS
           ! A rejected step can add nodes. Relocate fragmentation from
           ! scratch, then resume at the next downstream mesh point.
           DO WHILE (target<=node_count)
-             IF (nodes(target)-zeta_old>16*SPACING(zeta_old)) EXIT
+             ! A shifted fragmentation point can leave a tiny remainder
+             ! after a full step. Skip only redundant interior targets,
+             ! never the event or the vent. Adaptive error control stays on.
+             IF (nodes(target)-zeta_old>16*SPACING(zeta_old)) THEN
+                IF (target==event_node.OR.target==node_count) EXIT
+                IF (nodes(target)-zeta_old>=1.D-6) EXIT
+             END IF
              target=target+1
           END DO
           IF (target<=node_count) THEN
@@ -628,7 +667,13 @@ CONTAINS
        find_step_loop:DO 
 
           zeta = zeta_old + dz
-          IF (zeta<=zeta_old) ERROR STOP 'Spatial step below machine resolution'
+          IF (zeta<=zeta_old) THEN
+             IF (present(sample)) THEN
+                extrap_flag=6
+                RETURN
+             END IF
+             ERROR STOP 'Spatial step below machine resolution'
+          END IF
 
           zeta_lith = zeta 
 
@@ -850,7 +895,13 @@ CONTAINS
                    gnow=alfa_2_half2-frag_thr
                    IF (gnow>1.D-9 .OR. (hright>0.D0 .AND. gnow<=0.D0)) THEN
                       event_iter=event_iter+1
-                      IF (event_iter>80) ERROR STOP 'Fragmentation threshold not resolved'
+                      IF (event_iter>80) THEN
+                         IF (present(sample)) THEN
+                            extrap_flag=6
+                            RETURN
+                         END IF
+                         ERROR STOP 'Fragmentation threshold not resolved'
+                      END IF
                       IF (gnow>0.D0) THEN
                          hright=dz
                          gright=gnow
@@ -897,6 +948,10 @@ CONTAINS
 
              ! evaluate the slope of the solution for the guess at the next step
 
+             if (present(sample)) then
+                call sample(zeta_old+dz*0.5d0,qp_half,fragmentation)
+                call sample(zeta,qp_half2,fragmentation)
+             end if
              qp = qp_half2
              dqp_dz = ( qp_half2 - qp_old ) / dz
              CALL phys_var_qp(qp)
@@ -955,7 +1010,7 @@ CONTAINS
 
        ! Save the adaptive grid without changing the boundary test used
        ! during shooting. Prescribed-velocity runs retain their own test.
-       IF (shooting.AND..NOT.reuse_mesh) THEN
+       IF (shooting.AND..NOT.reuse_mesh.AND..NOT.present(sample)) THEN
           node_count=node_count+1
           nodes(node_count)=zeta
           IF (hright>0.D0) THEN
@@ -1020,7 +1075,7 @@ CONTAINS
                 frag_eff = 1.0D0
                 fragmentation = .TRUE.
 
-                WRITE(*,*) 'Fragmentation at z = ',zeta
+                IF (.NOT.present(sample)) WRITE(*,*) 'Fragmentation at z = ',zeta
 
              END IF
 
